@@ -32,6 +32,13 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /ssv_fsv_members/{memberId} {
+      // Allow exact single-document lookup by registration ID during signup verification
+      // while blocking unauthenticated collection listing to protect confidentiality.
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+
     match /notifications/{notifId} {
       allow read: if isSignedIn();
       allow write: if isSignedIn();

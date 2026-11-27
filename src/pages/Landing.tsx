@@ -55,57 +55,51 @@ export default function Landing() {
       <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-brand-200/50 rounded-full blur-3xl pointer-events-none"></div>
       <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-brand-300/40 rounded-full blur-3xl pointer-events-none"></div>
       
-      {/* Global Header */}
-      <header className="p-4 sm:p-6 md:p-8 flex items-center justify-between z-10 max-w-7xl w-full mx-auto">
-        <div className="flex items-center gap-3">
-          <img 
-            src="/logo.png" 
-            alt="Vinner Lab Logo - VIT Innovation and Startup Lab by Nithesh Kumar T" 
-            className="w-10 h-10 rounded-xl shadow-xs border border-slate-200/80 object-cover" 
-          />
-          <div className="flex flex-col text-left">
-            <span className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Vinner Lab</span>
-            <span className="text-[10px] font-semibold text-slate-500 hidden sm:block">VIT Innovation &amp; Startup Lab</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 sm:gap-4">
+      {/* Global Header (~28-30% of screen at top) */}
+      <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/90 z-20 px-4 sm:px-6 md:px-10 py-6 sm:py-8 min-h-[26vh] sm:min-h-[28vh] flex flex-col justify-center relative">
+        {/* Top-Right Auth & Developer Actions */}
+        <div className="flex items-center justify-end gap-2 sm:gap-3 lg:absolute lg:top-5 lg:right-8 mb-4 lg:mb-0">
           <DeveloperBadge />
-          <Link to="/explore" className="px-3 sm:px-4 py-2 text-slate-700 font-medium hover:text-brand-600 transition-colors text-sm sm:text-base">Explore</Link>
-          <Link to="/login" className="px-3 sm:px-4 py-2 text-slate-700 font-medium hover:text-brand-600 transition-colors text-sm sm:text-base">Log In</Link>
-          <Link to="/register" className="hidden sm:inline-flex items-center px-5 py-2 rounded-full bg-white/70 hover:bg-white text-slate-800 font-medium text-sm border border-slate-300/70 shadow-xs backdrop-blur-md transition-all">Register</Link>
+          <Link to="/login" className="px-3 sm:px-4 py-2 text-slate-700 font-semibold hover:text-brand-600 transition-colors text-xs sm:text-sm">Log In</Link>
+          <Link to="/register" className="inline-flex items-center px-4 sm:px-5 py-2 rounded-full bg-slate-50 hover:bg-slate-100 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-300/80 shadow-2xs transition-all">Register</Link>
+        </div>
+
+        {/* Centered VIT & IIC Official Header */}
+        <div className="max-w-5xl mx-auto flex flex-col items-center text-center">
+          <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 md:gap-14">
+            <img
+              src="/vit-logo.png"
+              alt="VIT - Vellore Institute of Technology"
+              className="h-14 sm:h-20 md:h-24 w-auto object-contain"
+            />
+            <img
+              src="/iic-logo.png"
+              alt="Institution's Innovation Council (IIC)"
+              className="h-14 sm:h-20 md:h-24 w-auto object-contain"
+            />
+          </div>
+          <p className="text-xs sm:text-base md:text-lg font-mono font-medium text-slate-700 tracking-wide mt-4 sm:mt-5">
+            Office of Innovation, Startup and Technology Transfer (VIT-IST)
+          </p>
+          <h1 className="text-lg sm:text-2xl md:text-3xl font-black text-slate-950 tracking-[0.14em] uppercase mt-1.5">
+            VINNER MAKER SPACE LAB
+          </h1>
         </div>
       </header>
 
       {/* Hero Section */}
       <main className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 text-center z-10">
-        <div className="max-w-xl w-full space-y-6 sm:space-y-8 py-8 sm:py-12">
-          <div className="flex flex-col items-center justify-center space-y-4 sm:space-y-5">
+        <div className="max-w-xl w-full space-y-6 sm:space-y-8 py-4 sm:py-6">
+          <div className="flex flex-col items-center justify-center">
             <img 
               src="/logo.png" 
               alt="Vinner Lab - VIT Innovation and Startup Lab Icon by Nithesh Kumar T" 
-              className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl shadow-xl border-4 border-white bg-white object-cover" 
+              className="w-28 h-28 sm:w-36 sm:h-36 rounded-3xl shadow-xl border-4 border-white bg-white object-contain p-1.5" 
             />
-            <div className="space-y-1.5 sm:space-y-2">
-              <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-slate-900 tracking-tight">
-                Vinner Lab
-              </h1>
-              <p className="text-sm sm:text-base font-bold text-slate-700 tracking-tight">
-                VIT Innovation &amp; Startup Lab (IIC VIT)
-              </p>
-            </div>
           </div>
 
           {/* Frosted Glass Pill Capsule Buttons Stacked Vertically */}
-          <div className="flex flex-col items-center justify-center gap-3 sm:gap-3.5 w-full">
-            <Link 
-              to="/explore" 
-              className="group relative w-full max-w-[280px] sm:max-w-[320px] py-3.5 px-6 sm:px-8 rounded-full bg-white/60 hover:bg-white/85 active:bg-white/95 backdrop-blur-xl border border-slate-300/70 ring-1 ring-white/70 shadow-[0_4px_20px_rgba(0,0,0,0.04),inset_0_1px_2px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_25px_rgba(0,0,0,0.07),inset_0_1px_2px_rgba(255,255,255,0.95)] flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-[0.98]"
-            >
-              <span className="text-base sm:text-lg font-medium text-slate-700 group-hover:text-slate-900 tracking-tight transition-colors text-center">
-                Explore Components
-              </span>
-            </Link>
-
+          <div className="flex flex-col items-center justify-center gap-3 w-full">
             <Link 
               to="/login?type=student" 
               className="group relative w-full max-w-[280px] sm:max-w-[320px] py-3.5 px-6 sm:px-8 rounded-full bg-white/60 hover:bg-white/85 active:bg-white/95 backdrop-blur-xl border border-slate-300/70 ring-1 ring-white/70 shadow-[0_4px_20px_rgba(0,0,0,0.04),inset_0_1px_2px_rgba(255,255,255,0.9),inset_0_-1px_1px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_25px_rgba(0,0,0,0.07),inset_0_1px_2px_rgba(255,255,255,0.95)] flex items-center justify-center transition-all duration-200 cursor-pointer active:scale-[0.98]"
@@ -128,7 +122,7 @@ export default function Landing() {
       </main>
 
       {/* Semantic Footer */}
-      <footer className="mt-auto border-t border-slate-200/80 bg-white/70 backdrop-blur-md py-4 px-4 sm:px-8 text-xs text-slate-500 z-10">
+      <footer className="mt-auto border-t border-slate-200/80 bg-white/70 backdrop-blur-md py-4 px-4 sm:px-8 text-xs sm:text-sm text-slate-600 z-10">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
           <span className="font-bold text-slate-800">Vinner Lab</span>
           <span>© 2026 Institution&apos;s Innovation Council • Vellore Institute of Technology</span>

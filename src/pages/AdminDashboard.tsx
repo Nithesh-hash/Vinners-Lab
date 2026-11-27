@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { collection, query, getDocs, doc, writeBatch, where, Timestamp, onSnapshot, deleteDoc } from 'firebase/firestore';
+import { collection, query, getDocs, doc, writeBatch, where, Timestamp, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Transaction, Component, ProjectCode, ProjectFaculty, IssueRequest, IssueRequestItem } from '@/types';
 import { 
@@ -29,7 +29,10 @@ import {
   User,
   AlertCircle,
   Check,
-  FileText
+  FileText,
+  RotateCcw,
+  XCircle,
+  Maximize2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import GenerateCodeModal from '@/components/GenerateCodeModal';
@@ -70,6 +73,9 @@ export default function AdminDashboard() {
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
+  const [sortBy, setSortBy] = useState<'available_desc' | 'name' | 'low_stock'>('available_desc');
+  const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
   
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
@@ -155,27 +161,6 @@ export default function AdminDashboard() {
       setTestEmailFeedback({ success: false, message: err.message || 'Error sending test email' });
     } finally {
       setIsSendingTestEmail(false);
-    }
-  };
-
-  // Delete component state
-  const [componentToDelete, setComponentToDelete] = useState<Component | null>(null);
-  const [isDeletingComponent, setIsDeletingComponent] = useState(false);
-
-  const handleConfirmDeleteComponent = async () => {
-    if (!componentToDelete) return;
-    setIsDeletingComponent(true);
-    try {
-      const docRef = doc(db, 'inventory', componentToDelete.id);
-      await deleteDoc(docRef);
-      setDeleteSuccessMsg(`Component "${componentToDelete.name}" was successfully deleted from inventory.`);
-      setTimeout(() => setDeleteSuccessMsg(''), 4000);
-      setComponentToDelete(null);
-    } catch (err: any) {
-      console.error("Error deleting component:", err);
-      alert(err.message || "Failed to delete component.");
-    } finally {
-      setIsDeletingComponent(false);
     }
   };
 
@@ -607,21 +592,58 @@ export default function AdminDashboard() {
   const availableUnits = inventory.reduce((a, b) => a + b.availableQuantity, 0);
   const issuedUnits = inventory.reduce((a, b) => a + b.issuedQuantity, 0);
 
-  // Filtered inventory
-  const categories = Array.from(new Set(inventory.map(i => i.category).filter(Boolean)));
-  const filteredInventory = inventory.filter(item => {
-    const matchesSearch = 
-      item.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.code && item.code.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      item.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase()));
-    
-    if (!matchesSearch) return false;
-    if (categoryFilter === 'all') return true;
-    if (categoryFilter === 'in_stock') return item.availableQuantity > 0;
-    if (categoryFilter === 'low_stock') return item.availableQuantity <= item.lowStockThreshold;
-    return item.category.toLowerCase() === categoryFilter.toLowerCase();
-  });
+  // Filtered & sorted inventory (matching StudentDashboard Explore UI)
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    inventory.forEach(i => {
+      if (i.category && i.category.trim()) {
+        set.add(i.category.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [inventory]);
+
+  const inventoryStats = useMemo(() => {
+    const inStockCount = inventory.filter(c => c.availableQuantity > 0).length;
+    const outOfStockCount = inventory.filter(c => c.availableQuantity <= 0).length;
+    return { inStockCount, outOfStockCount };
+  }, [inventory]);
+
+  const filteredInventory = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const result = inventory.filter(item => {
+      const matchesSearch = !q ||
+        item.name.toLowerCase().includes(q) ||
+        (item.code && item.code.toLowerCase().includes(q)) ||
+        (item.category || '').toLowerCase().includes(q) ||
+        (item.description && item.description.toLowerCase().includes(q)) ||
+        item.id.toLowerCase().includes(q);
+
+      if (!matchesSearch) return false;
+
+      if (categoryFilter !== 'all') {
+        if ((item.category || '').toLowerCase() !== categoryFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      const threshold = item.lowStockThreshold ?? 2;
+      if (availabilityFilter === 'in_stock' && item.availableQuantity <= 0) return false;
+      if (availabilityFilter === 'low_stock' && (item.availableQuantity <= 0 || item.availableQuantity > threshold)) return false;
+      if (availabilityFilter === 'out_of_stock' && item.availableQuantity > 0) return false;
+
+      return true;
+    });
+
+    result.sort((a, b) => {
+      if (sortBy === 'name') return a.name.localeCompare(b.name);
+      if (sortBy === 'available_desc') return b.availableQuantity - a.availableQuantity;
+      if (sortBy === 'low_stock') return a.availableQuantity - b.availableQuantity;
+      return 0;
+    });
+
+    return result;
+  }, [inventory, searchQuery, categoryFilter, availabilityFilter, sortBy]);
 
   const getComponentIcon = (category: string) => {
     switch (category.toLowerCase()) {
@@ -877,148 +899,387 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* TAB 1: HARDWARE INVENTORY (Exact Reference UI 2-Column Cards Grid) */}
+      {/* TAB 1: HARDWARE INVENTORY (Editorial Showcase UI matching Student Explore Components) */}
       {activeTab === 'inventory' && (
-        <div className="space-y-4">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-1">
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-1">
             <div>
-              <h2 className="text-lg font-bold text-slate-900 tracking-tight">Lab Hardware Inventory</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Manage component stock, threshold limits, and student issuances</p>
+              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Lab Hardware Inventory</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Manage component stock, threshold limits, inspect specifications, and issue to students</p>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Search Bar matching Reference UI */}
-              <div className="relative">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input 
-                  type="text" 
-                  placeholder="Search components..." 
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="rounded-full bg-white border border-slate-200/90 pl-9 pr-4 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-black focus:border-black w-60 sm:w-64 shadow-2xs text-slate-800 placeholder:text-slate-400"
-                />
-              </div>
-
-              {/* Filter Pills matching Reference UI */}
-              <div className="flex items-center gap-1 bg-white p-1 rounded-full border border-slate-200/80 shadow-2xs overflow-x-auto max-w-full">
-                <button 
-                  onClick={() => setCategoryFilter('all')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition-all ${categoryFilter === 'all' ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
-                >
-                  All Items
-                </button>
-                <button 
-                  onClick={() => setCategoryFilter('in_stock')}
-                  className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${categoryFilter === 'in_stock' ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
-                >
-                  In Stock
-                </button>
-                <button 
-                  onClick={() => setCategoryFilter('low_stock')}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition-all ${categoryFilter === 'low_stock' ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
-                >
-                  Low Stock
-                </button>
-                {categories.map(cat => (
-                  <button 
-                    key={cat}
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-medium transition-all ${categoryFilter.toLowerCase() === cat.toLowerCase() ? 'bg-black text-white shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <span className="text-xs font-medium text-slate-500">
+              Showing <strong className="text-slate-900">{filteredInventory.length}</strong> {filteredInventory.length === 1 ? 'Component' : 'Components'}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {filteredInventory.length === 0 ? (
-              <div className="col-span-full py-16 text-center bg-white rounded-2xl border border-slate-200/80">
-                <p className="text-slate-500 text-sm">No hardware components found matching your search query.</p>
+          {/* SEARCH & FILTERS BAR (Matching Student Explore UI) */}
+          <section className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
+            {/* Search Input Row */}
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search components by name, code, category, or specs (e.g. ESP32, Sensor, Pi, Driver)..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-11 pr-10 py-3 sm:py-3.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-sm sm:text-base rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-            ) : (
-              filteredInventory.map(item => (
-                <div key={item.id} className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:border-slate-300 transition-all flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3">
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200/60 overflow-hidden flex items-center justify-center flex-shrink-0 text-slate-700">
-                          {item.imageUrl ? (
-                            <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
-                          ) : (
-                            getComponentIcon(item.category)
-                          )}
+
+              {/* Sort Selector */}
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider hidden md:inline">Sort:</span>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'available_desc' | 'name' | 'low_stock')}
+                  className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
+                >
+                  <option value="available_desc">Availability (Highest first)</option>
+                  <option value="name">Name (A to Z)</option>
+                  <option value="low_stock">Low Stock (Needs Attention)</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Category Filter Pills */}
+            <div className="space-y-2 pt-1 border-t border-slate-100">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Categories
+                </span>
+                {(categoryFilter !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCategoryFilter('all');
+                      setAvailabilityFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Reset all filters
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    categoryFilter === 'all'
+                      ? 'bg-slate-900 text-white shadow-xs'
+                      : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
+                  }`}
+                >
+                  All Categories ({inventory.length})
+                </button>
+                {categories.map((cat) => {
+                  const count = inventory.filter(c => c.category?.toLowerCase() === cat.toLowerCase()).length;
+                  return (
+                    <button
+                      type="button"
+                      key={cat}
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                        categoryFilter.toLowerCase() === cat.toLowerCase()
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
+                      }`}
+                    >
+                      {cat} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Availability Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pt-1 border-t border-slate-100 scrollbar-none">
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+                Availability:
+              </span>
+              <button
+                type="button"
+                onClick={() => setAvailabilityFilter('all')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                  availabilityFilter === 'all'
+                    ? 'bg-slate-800 text-white shadow-2xs'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                All Items
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailabilityFilter('in_stock')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  availabilityFilter === 'in_stock'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100/60 border border-emerald-200/60'
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                In Stock Only ({inventoryStats.inStockCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailabilityFilter('low_stock')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  availabilityFilter === 'low_stock'
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-amber-700 bg-amber-50/60 hover:bg-amber-100/60 border border-amber-200/60'
+                }`}
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                Low Stock (&le; threshold)
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailabilityFilter('out_of_stock')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  availabilityFilter === 'out_of_stock'
+                    ? 'bg-rose-600 text-white shadow-2xs'
+                    : 'text-rose-700 bg-rose-50/60 hover:bg-rose-100/60 border border-rose-200/60'
+                }`}
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                Out of Stock ({inventoryStats.outOfStockCount})
+              </button>
+            </div>
+          </section>
+
+          {/* COMPONENT LISTINGS — EDITORIAL SHOWCASE CARDS */}
+          {filteredInventory.length === 0 ? (
+            <div className="py-16 text-center bg-white rounded-3xl border border-slate-200/90 shadow-2xs p-6 space-y-3">
+              <div className="w-16 h-16 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+                <Package className="w-8 h-8" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-800">No matching components found</h3>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                No items matched &quot;{searchQuery || categoryFilter}&quot;. Try adjusting your search query or filters.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setCategoryFilter('all');
+                  setAvailabilityFilter('all');
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-black transition-colors cursor-pointer"
+              >
+                Clear all filters
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-5 sm:space-y-6">
+              {filteredInventory.map((item) => {
+                const threshold = item.lowStockThreshold ?? 2;
+                const isOutOfStock = item.availableQuantity <= 0;
+                const isLowStock = !isOutOfStock && item.availableQuantity <= threshold;
+                const isInStock = item.availableQuantity > threshold;
+                const issuedCount = item.issuedQuantity ?? Math.max(0, item.totalQuantity - item.availableQuantity);
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-slate-300/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.07)] transition-all duration-300 overflow-hidden flex flex-col md:flex-row items-stretch group"
+                  >
+                    {/* LEFT COLUMN: COMPONENT HARDWARE PHOTO SHOWCASE */}
+                    <div
+                      onClick={() => setPreviewComponent(item)}
+                      className="w-full md:w-72 lg:w-80 shrink-0 p-3.5 sm:p-5 flex flex-col justify-center bg-[#F9FAFB] md:border-r border-b md:border-b-0 border-slate-200/70 cursor-pointer"
+                    >
+                      <div className="relative w-full h-52 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.name}
+                            className="w-full h-full object-contain group-hover/plate:scale-105 transition-transform duration-500 ease-out"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = '/logo.png';
+                            }}
+                          />
+                        ) : (
+                          <div className="flex flex-col items-center justify-center text-center p-4 space-y-2">
+                            <div className="w-16 h-16 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-center shadow-2xs text-slate-700 group-hover/plate:scale-110 transition-transform duration-300">
+                              {getComponentIcon(item.category)}
+                            </div>
+                            <div>
+                              <span className="text-xs font-bold text-slate-800 block">{item.category || 'Hardware'}</span>
+                              <span className="text-[10px] text-slate-400 font-medium">Vinner Lab Certified</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Top-Left Category Badge */}
+                        <div className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full bg-white/95 backdrop-blur-md text-[10px] sm:text-[11px] font-bold text-slate-700 border border-slate-200/80 shadow-2xs flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-brand-500"></span>
+                          <span>{item.category}</span>
                         </div>
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="text-base font-bold text-slate-900 leading-tight">{item.name}</h3>
+
+                        {/* Bottom-Right Tap to Inspect Badge */}
+                        <div className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-semibold opacity-0 group-hover/plate:opacity-100 transition-opacity duration-200 shadow-sm flex items-center gap-1">
+                          <Maximize2 className="w-3 h-3" />
+                          <span>Inspect</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* RIGHT COLUMN: EDITORIAL SHOWCASE + ADMIN CONTROLS */}
+                    <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-7 min-w-0">
+                      <div>
+                        {/* 1. TOP SUBTITLE WITH DOT BULLETS + LIVE AVAILABILITY BADGE */}
+                        <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
+                          <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400 flex-wrap">
+                            <span>•</span>
+                            <span className="text-slate-500">VINNER LAB</span>
+                            <span>•</span>
+                            <span className="text-slate-700">{item.category}</span>
+                            <span>•</span>
+                            <span className="text-slate-500">
+                              {item.storageLocation || `Rack-${(item.category || 'LAB').slice(0, 3).toUpperCase()}`}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            {isInStock && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                                In Stock
+                              </span>
+                            )}
+                            {isLowStock && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
+                                <AlertCircle className="w-3 h-3" />
+                                Low Stock
+                              </span>
+                            )}
+                            {isOutOfStock && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
+                                <XCircle className="w-3 h-3" />
+                                Unavailable
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* 2. WARM-TINTED BANNER BAND WITH BOLD SERIF TITLE */}
+                        <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-3 sm:py-3.5 my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-3 flex-wrap">
+                            <h3
+                              onClick={() => setPreviewComponent(item)}
+                              className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
+                            >
+                              {item.name}
+                            </h3>
                             {item.code && (
-                              <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/90 shadow-2xs">
+                              <span className="font-mono text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-lg bg-white/90 text-indigo-800 border border-indigo-200/90 shadow-2xs">
                                 {item.code}
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-slate-400 font-medium mt-0.5">Category: {item.category} • Rack-{item.category.slice(0, 3).toUpperCase()}</p>
+                        </div>
+
+                        {/* 3. COMPONENT DESCRIPTION */}
+                        <div className="mt-2.5 text-slate-600 text-xs sm:text-sm leading-relaxed">
+                          <p>
+                            {item.description || 'Hardware resource registered in Vinner Lab inventory.'}
+                          </p>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
-                        <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                          item.availableQuantity > item.lowStockThreshold
-                            ? 'border-emerald-300 bg-emerald-50/60 text-emerald-600'
-                            : item.availableQuantity > 0
-                            ? 'border-amber-300 bg-amber-50/60 text-amber-600'
-                            : 'border-rose-300 bg-rose-50/60 text-rose-600'
-                        }`}>
-                          {item.availableQuantity > 0 ? `${item.availableQuantity} available` : 'Out of stock'}
-                        </span>
-                        <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full border border-slate-200/80 bg-slate-100 text-slate-600">
-                          {item.category}
-                        </span>
+                      {/* 4. STOCK METRICS & ADMIN ACTION STRIP */}
+                      <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
+                        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                          {/* Stock Status Details */}
+                          <div>
+                            {isInStock && (
+                              <div>
+                                <p className="text-sm sm:text-base font-extrabold text-emerald-700 flex items-center gap-1.5">
+                                  <span>In Stock — {item.availableQuantity} units ready for issue</span>
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                                  Ready for immediate student checkout and project assignment.
+                                </p>
+                              </div>
+                            )}
+
+                            {isLowStock && (
+                              <div>
+                                <p className="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
+                                  <span>Only {item.availableQuantity} units left in stock!</span>
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                                  High demand hardware item. Threshold set at {threshold} units.
+                                </p>
+                              </div>
+                            )}
+
+                            {isOutOfStock && (
+                              <div>
+                                <p className="text-sm sm:text-base font-extrabold text-rose-700 flex items-center gap-1.5">
+                                  <span>All {item.totalQuantity} units currently issued</span>
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                                  Currently on loan to student teams. Auto-updates when returned.
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Action Buttons: View Specs + Edit + Issue to Student */}
+                          <div className="flex items-center gap-2 flex-wrap shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewComponent(item)}
+                              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                            >
+                              View Specs
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setEditComponent(item); setShowEditModal(true); }}
+                              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setCheckoutData({ component: item, regNumber: '', quantity: 1, days: 7 }); setShowCheckoutModal(true); }}
+                              className="py-2 px-4 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                            >
+                              Issue to Student
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Stock Metric Pills */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
+                          <span>Available: <strong className="text-slate-900 font-bold">{item.availableQuantity}</strong> units</span>
+                          <span>Issued: <strong className="text-slate-700 font-semibold">{issuedCount}</strong></span>
+                          <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{item.totalQuantity}</strong> units</span>
+                          <span>Threshold: <strong className="text-slate-700 font-semibold">{threshold}</strong></span>
+                        </div>
                       </div>
                     </div>
-
-                    <p className="text-xs text-slate-500 mt-3 leading-relaxed">
-                      {item.description || 'Hardware resource registered in Vinner Lab inventory.'}
-                    </p>
-
-                    <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 font-medium flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span>Available: <strong className="font-bold text-slate-900">{item.availableQuantity}</strong></span>
-                      <span className="text-slate-300">•</span>
-                      <span>Issued: <strong className="font-semibold text-slate-700">{item.issuedQuantity}</strong></span>
-                      <span className="text-slate-300">•</span>
-                      <span>Total: <strong className="font-semibold text-slate-700">{item.totalQuantity}</strong></span>
-                      <span className="text-slate-300">•</span>
-                      <span>Threshold: <strong className="font-semibold text-slate-700">{item.lowStockThreshold}</strong></span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 mt-4 pt-3 border-t border-slate-100">
-                    <button 
-                      onClick={() => { setCheckoutData({ component: item, regNumber: '', quantity: 1, days: 7 }); setShowCheckoutModal(true); }}
-                      className="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1 shadow-2xs cursor-pointer"
-                    >
-                      Issue to Student
-                    </button>
-                    <button 
-                      onClick={() => { setEditComponent(item); setShowEditModal(true); }}
-                      className="py-2 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                    <button 
-                      onClick={() => setComponentToDelete(item)}
-                      className="p-2 rounded-xl border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-rose-600 transition-colors cursor-pointer flex items-center justify-center shrink-0 shadow-2xs"
-                      title={`Delete ${item.name}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -2376,84 +2637,151 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
-      {/* MODAL 8: DELETE COMPONENT CONFIRMATION */}
-      {componentToDelete && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200 space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <div>
-                <h3 className="text-lg font-extrabold text-slate-900">Delete Component</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{componentToDelete.name}</p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Category:</span>
-                <span className="font-bold text-slate-900">{componentToDelete.category}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Total Quantity:</span>
-                <span className="font-bold text-slate-900">{componentToDelete.totalQuantity} units</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Currently Issued:</span>
-                <span className="font-bold text-slate-900">{componentToDelete.issuedQuantity || 0} units</span>
-              </div>
-              {(componentToDelete.issuedQuantity || 0) > 0 && (
-                <div className="pt-2 border-t border-amber-200 text-amber-800 bg-amber-50 p-2.5 rounded-xl font-medium text-[11px] flex items-start gap-1.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
-                  <span>
-                    Notice: There are currently {componentToDelete.issuedQuantity} unit(s) checked out to students. Deleting will remove it from new checkouts while preserving active loan tracking.
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Are you sure you want to delete this component from Vinner Lab inventory? It will no longer appear in the catalog or checkout list.
-            </p>
-
-            <div className="flex items-center justify-end gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setComponentToDelete(null)}
-                disabled={isDeletingComponent}
-                className="px-4 py-2 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteComponent}
-                disabled={isDeletingComponent}
-                className="px-5 py-2 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isDeletingComponent ? (
-                  <>
-                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    Deleting...
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="w-3.5 h-3.5" />
-                    Delete Component
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Official Handover Invoice & Slip Modal */}
       <IssueInvoiceModal
         request={selectedReqForInvoice}
         onClose={() => setSelectedReqForInvoice(null)}
       />
+
+      {/* MODAL: FULL RESOLUTION PREVIEW & SPECS */}
+      {previewComponent && (
+        <div
+          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
+          onClick={() => setPreviewComponent(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full max-h-[92dvh] overflow-hidden flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shadow-2xs">
+                  {getComponentIcon(previewComponent.category)}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="font-serif text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">{previewComponent.name}</h3>
+                    {previewComponent.code && (
+                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        {previewComponent.code}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium tracking-wide">
+                    Category: {previewComponent.category}
+                    {previewComponent.storageLocation ? ` • ${previewComponent.storageLocation}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewComponent(null)}
+                className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
+              {/* Photo Large Container */}
+              <div className="w-full h-64 sm:h-80 bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden flex items-center justify-center p-4 relative shadow-inner">
+                {previewComponent.imageUrl ? (
+                  <img
+                    src={previewComponent.imageUrl}
+                    alt={previewComponent.name}
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
+                    <Package className="w-16 h-16 stroke-1" />
+                    <span className="text-xs font-semibold">No high-res photo uploaded</span>
+                  </div>
+                )}
+                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs text-xs font-bold text-slate-800 shadow-xs border border-slate-200">
+                  {previewComponent.availableQuantity > 0
+                    ? `🟢 ${previewComponent.availableQuantity} Units Available`
+                    : '🔴 Out of Stock'}
+                </div>
+              </div>
+
+              {/* Description & Technical Specs */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Description &amp; Specifications
+                </h4>
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
+                  {previewComponent.description || 'Hardware resource registered in Vinner Lab inventory.'}
+                </div>
+              </div>
+
+              {/* Availability Breakdown */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Current Lab Stock Status
+                </h4>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
+                    <p className="text-xs text-emerald-700 font-semibold">Available Stock</p>
+                    <p className="text-2xl font-extrabold text-emerald-800 mt-1">{previewComponent.availableQuantity}</p>
+                    <p className="text-[10px] text-emerald-600 mt-0.5">Units in lab</p>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
+                    <p className="text-xs text-amber-700 font-semibold">Currently Issued</p>
+                    <p className="text-2xl font-extrabold text-amber-800 mt-1">
+                      {previewComponent.issuedQuantity ?? Math.max(0, previewComponent.totalQuantity - previewComponent.availableQuantity)}
+                    </p>
+                    <p className="text-[10px] text-amber-600 mt-0.5">Units on loan</p>
+                  </div>
+                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center">
+                    <p className="text-xs text-slate-600 font-semibold">Total Inventory</p>
+                    <p className="text-2xl font-extrabold text-slate-900 mt-1">{previewComponent.totalQuantity}</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">Threshold: {previewComponent.lowStockThreshold ?? 2}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Footer with Admin Controls */}
+            <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPreviewComponent(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                Close View
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const comp = previewComponent;
+                    setPreviewComponent(null);
+                    setEditComponent(comp);
+                    setShowEditModal(true);
+                  }}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  Edit Component
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const comp = previewComponent;
+                    setPreviewComponent(null);
+                    setCheckoutData({ component: comp, regNumber: '', quantity: 1, days: 7 });
+                    setShowCheckoutModal(true);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold cursor-pointer shadow-xs"
+                >
+                  Issue to Student
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

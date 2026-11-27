@@ -1,4 +1,4 @@
-import { collection, query, where, getDocs, doc, writeBatch, Timestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, getDoc, doc, writeBatch, Timestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import type { ProjectCode, ProjectMember, ProjectFaculty, Component, NotificationItem, ProjectIssuedItem, Transaction } from '@/types';
 import { notifyAdminOnIssue } from './emailService';
@@ -163,6 +163,98 @@ export async function verifyUserInPortal(identifier: string): Promise<VerifiedUs
   }
 }
 
+export interface SsvFsvMemberRecord {
+  regNumber: string;
+  name: string;
+  email: string;
+  mobileNumber: string;
+  role: 'student' | 'faculty';
+  codeType: 'SSV' | 'FSV';
+  codeTypes?: ('SSV' | 'FSV')[];
+  projectCode?: string;
+}
+
+export interface SsvFsvVerifyResult {
+  exists: boolean;
+  member?: SsvFsvMemberRecord;
+  error?: string;
+}
+
+/**
+ * Verifies a pre-registered SSV or FSV student/faculty record by exact document ID
+ * in `ssv_fsv_members` (supports unauthenticated signup lookup without exposing list queries).
+ */
+export async function verifySsvFsvMember(
+  identifier: string,
+  role: 'student' | 'faculty',
+  codeType: 'SSV' | 'FSV'
+): Promise<SsvFsvVerifyResult> {
+  const cleanId = identifier.trim().toUpperCase();
+  if (!cleanId) {
+    return {
+      exists: false,
+      error: role === 'faculty' ? 'Please enter your Faculty Employee ID' : 'Please enter your Registration Number'
+    };
+  }
+
+  // Try exact candidate doc IDs in priority order (all single-doc getDoc calls)
+  const candidateIds = [
+    `${codeType}_${role}_${cleanId}`,
+    `${codeType}_${cleanId}`,
+    cleanId
+  ];
+
+  try {
+    for (const docId of candidateIds) {
+      const snap = await getDoc(doc(db, 'ssv_fsv_members', docId));
+      if (!snap.exists()) continue;
+
+      const data = snap.data() as Partial<SsvFsvMemberRecord>;
+      const docRole = data.role || role;
+      const matchesType =
+        data.codeType === codeType ||
+        (Array.isArray(data.codeTypes) && data.codeTypes.includes(codeType));
+
+      if (docRole !== role) {
+        return {
+          exists: false,
+          error: `ID "${cleanId}" is registered as a ${docRole === 'faculty' ? 'Faculty Guide' : 'Student'}. Please switch tabs above.`
+        };
+      }
+
+      if (!matchesType) {
+        continue;
+      }
+
+      return {
+        exists: true,
+        member: {
+          regNumber: (data.regNumber || cleanId).trim().toUpperCase(),
+          name: (data.name || '').trim(),
+          email: (data.email || '').trim().toLowerCase(),
+          mobileNumber: (data.mobileNumber || '').replace(/\D/g, '').slice(0, 10),
+          role: docRole,
+          codeType,
+          projectCode: data.projectCode ? String(data.projectCode).trim().toUpperCase() : undefined
+        }
+      };
+    }
+
+    return {
+      exists: false,
+      error: `No ${codeType} ${role === 'faculty' ? 'faculty' : 'student'} record found for "${cleanId}". Please verify your ID or contact the Lab Administrator.`
+    };
+  } catch (error: any) {
+    console.error("Error verifying SSV/FSV member:", error);
+    return {
+      exists: false,
+      error: error?.code === 'permission-denied'
+        ? 'Verification service permissions are being updated. Please contact the Lab Administrator.'
+        : (error.message || 'Verification lookup failed. Please try again.')
+    };
+  }
+}
+
 /**
  * Deeply strips undefined fields from an object or array.
  * Firestore WriteBatch throws an error if any field in an object or array is undefined.
@@ -188,6 +280,58 @@ export function cleanForFirestore<T>(input: T): T {
     return cleaned as any;
   }
   return input;
+}
+
+/**
+ * Syncs SSV/FSV student and faculty members into `ssv_fsv_members`
+ * so unauthenticated users can verify their details during signup.
+ */
+function syncProjectMembersToLookupBatch(
+  batch: ReturnType<typeof writeBatch>,
+  code: string,
+  codeType: 'SSV' | 'FSV',
+  students: ProjectMember[],
+  faculties: ProjectFaculty[]
+): void {
+  students.forEach(student => {
+    const regNo = (student.regNumber || '').trim().toUpperCase();
+    if (!regNo) return;
+    const memberRef = doc(db, 'ssv_fsv_members', `${codeType}_student_${regNo}`);
+    batch.set(
+      memberRef,
+      cleanForFirestore({
+        regNumber: regNo,
+        name: student.name,
+        email: student.email || '',
+        mobileNumber: student.mobileNumber || '',
+        role: 'student',
+        codeType,
+        projectCode: code,
+        updatedAt: Timestamp.now()
+      }),
+      { merge: true }
+    );
+  });
+
+  faculties.forEach(fac => {
+    const facId = (fac.employeeId || '').trim().toUpperCase();
+    if (!facId) return;
+    const memberRef = doc(db, 'ssv_fsv_members', `${codeType}_faculty_${facId}`);
+    batch.set(
+      memberRef,
+      cleanForFirestore({
+        regNumber: facId,
+        name: fac.name,
+        email: fac.email || '',
+        mobileNumber: fac.mobileNumber || '',
+        role: 'faculty',
+        codeType,
+        projectCode: code,
+        updatedAt: Timestamp.now()
+      }),
+      { merge: true }
+    );
+  });
 }
 
 /**
@@ -324,6 +468,8 @@ export async function createProjectCodeRecord(params: {
     }
     batch.set(facultyNotifRef, cleanForFirestore(facultyNotif));
   });
+
+  syncProjectMembersToLookupBatch(batch, code, codeType, sanitizedStudents, allFaculties);
 
   await batch.commit();
   return projectCodeData;

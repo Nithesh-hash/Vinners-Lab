@@ -14,7 +14,7 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
       },
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+      includeAssets: ['favicon.ico', 'favicon-32x32.png', 'favicon-192x192.png', 'apple-touch-icon.png', 'logo.png'],
       manifest: {
         name: 'Vinner Lab - VIT Innovation & Startup Lab | Nithesh Kumar T',
         short_name: 'Vinner Lab',
@@ -24,18 +24,18 @@ export default defineConfig({
         display: 'standalone',
         icons: [
           {
-            src: 'logo.png',
+            src: 'favicon-192x192.png',
             sizes: '192x192',
             type: 'image/png'
           },
           {
             src: 'logo.png',
-            sizes: '512x512',
+            sizes: '1024x1024',
             type: 'image/png'
           },
           {
             src: 'logo.png',
-            sizes: '512x512',
+            sizes: '1024x1024',
             type: 'image/png',
             purpose: 'any maskable'
           }

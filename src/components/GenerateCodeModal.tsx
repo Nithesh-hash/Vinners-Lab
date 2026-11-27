@@ -64,7 +64,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
 
   const [faculties, setFaculties] = useState<FacultyFormItem[]>(createInitialFaculties());
 
-  // Students list state (3 fixed slots: 2 compulsory, 1 optional)
+  // Students list state (3 fixed slots: 1 compulsory, 2 optional)
   const createInitialStudents = (): StudentFormItem[] => [
     { id: '1', name: '', regNumber: '', mobileNumber: '', isVerified: false, verifying: false },
     { id: '2', name: '', regNumber: '', mobileNumber: '', isVerified: false, verifying: false },
@@ -298,13 +298,24 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
       }
     }
 
-    // 3. Validate Students: Exactly 3 slots (Students #1 and #2 Compulsory; #3 Optional)
-    for (let i = 0; i < 2; i++) {
+    // 3. Validate Students: 3 slots (Student #1 Compulsory; #2 and #3 Optional)
+    for (let i = 0; i < students.length; i++) {
       const s = students[i];
-      if (!s.name.trim() || !s.regNumber.trim()) {
-        setFormError(`Student #${i + 1} is compulsory. Please enter both Name and Registration Number.`);
+      const isCompulsoryStudent = i === 0;
+      const hasInput = Boolean(s.name.trim() || s.regNumber.trim() || s.mobileNumber.trim());
+
+      if (isCompulsoryStudent) {
+        if (!s.name.trim() || !s.regNumber.trim()) {
+          setFormError(`Student #${i + 1} is compulsory. Please enter both Name and Registration Number.`);
+          return;
+        }
+      } else if (!hasInput) {
+        continue;
+      } else if (!s.name.trim() || !s.regNumber.trim()) {
+        setFormError(`Student #${i + 1} is partially filled. Both Name and Registration Number are required if adding this student.`);
         return;
       }
+
       if (!s.isVerified) {
         // Run live verification check on submit in case blur was skipped
         const checkRes = await verifyUserInPortal(s.regNumber.trim());
@@ -327,36 +338,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
       }
     }
 
-    // Validate Student #3 (Optional: If partially filled, must provide both Name and Reg No and be verified)
-    const s3 = students[2];
-    const hasS3Input = s3.name.trim() || s3.regNumber.trim() || s3.mobileNumber.trim();
-    if (hasS3Input) {
-      if (!s3.name.trim() || !s3.regNumber.trim()) {
-        setFormError(`Student #3 is partially filled. Both Name and Registration Number are required if adding this student.`);
-        return;
-      }
-      if (!s3.isVerified) {
-        const checkRes = await verifyUserInPortal(s3.regNumber.trim());
-        if (checkRes.exists && checkRes.user) {
-          const userMobile = (checkRes.user.mobileNumber || '').replace(/\D/g, '').slice(0, 10);
-          updateStudent(2, {
-            isVerified: true,
-            verifiedUser: checkRes.user,
-            regNumber: checkRes.user.regNumber || s3.regNumber.trim().toUpperCase(),
-            name: s3.name.trim() ? s3.name : checkRes.user.name,
-            mobileNumber: s3.mobileNumber.trim() ? s3.mobileNumber : userMobile,
-            error: undefined
-          });
-        } else {
-          const warnMsg = `⚠️ Warning: Student with Reg. No. "${s3.regNumber.trim().toUpperCase()}" is not registered in the portal. Please register the student first.`;
-          updateStudent(2, { error: warnMsg });
-          setFormError(warnMsg);
-          return;
-        }
-      }
-    }
-
-    // Filter active students: Students #1 & #2, plus Student #3 if filled
+    // Filter active students: Student #1 plus any optional students filled
     const activeStudents = students.filter(s => s.regNumber.trim() && s.name.trim());
 
     // Check duplicate student reg numbers among active students
@@ -774,7 +756,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
               </div>
             </div>
 
-            {/* SECTION 2: STUDENTS DETAILS (3 Students: 2 compulsory, 1 optional) */}
+            {/* SECTION 2: STUDENTS DETAILS (3 Students: 1 compulsory, 2 optional) */}
             <div className="border border-slate-200/90 rounded-2xl p-4 sm:p-5 bg-white shadow-2xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div className="flex items-center gap-2">
@@ -783,14 +765,14 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
                   </div>
                   <div>
                     <h4 className="text-sm font-extrabold text-slate-900">Student Team Members</h4>
-                    <p className="text-[11px] text-slate-500 font-medium">3 Student slots (Students #1 & #2 Compulsory, Student #3 Optional)</p>
+                    <p className="text-[11px] text-slate-500 font-medium">3 Student slots (Student #1 Compulsory, Students #2 & #3 Optional)</p>
                   </div>
                 </div>
               </div>
 
               <div className="space-y-3">
                 {students.map((student, index) => {
-                  const isCompulsory = index < 2; // Students #1 and #2 compulsory, #3 optional
+                  const isCompulsory = index === 0; // Student #1 compulsory, #2 & #3 optional
                   return (
                     <div 
                       key={student.id} 

@@ -1,6 +1,6 @@
 import { Outlet, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { LogOut, User, LayoutDashboard, History, Settings, X, Menu, QrCode, Bell } from 'lucide-react';
+import { LogOut, User, LayoutDashboard, History, Settings, X, Menu, QrCode, Bell, Package2 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import NotificationsModal from './NotificationsModal';
@@ -26,7 +26,7 @@ export default function Layout() {
       {/* Sidebar for Desktop */}
       <aside className="hidden md:flex flex-col w-64 bg-white/90 backdrop-blur-md border-r border-slate-200/80 sticky top-0 h-screen p-5 shadow-xs z-20">
         <div className="flex items-center gap-2.5 px-2 py-3 mb-6">
-          <img src="/logo.png" alt="Vinner Lab Logo" className="w-8 h-8 rounded-xl shadow-xs border border-slate-200/80 object-cover" />
+          <img src="/logo.png" alt="Vinner Lab Logo" className="w-8 h-8 rounded-xl shadow-xs border border-slate-200/80 bg-white object-contain p-0.5" />
           <div className="flex flex-col">
             <span className="text-base font-bold text-slate-900 tracking-tight">Vinner Lab</span>
           </div>
@@ -35,8 +35,14 @@ export default function Layout() {
         <nav className="flex-1 space-y-1.5">
           <Link to={dashboardPath} className={cn("flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all", (location.pathname === dashboardPath && !location.search.includes('tab=')) ? "bg-slate-900 text-white shadow-xs font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
             <LayoutDashboard className="w-4 h-4" />
-            Dashboard
+            {isAdmin ? 'Dashboard' : 'Explore Components'}
           </Link>
+          {!isAdmin && (
+            <Link to={`${dashboardPath}?tab=issued`} className={cn("flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all", location.search.includes('tab=issued') ? "bg-slate-900 text-white shadow-xs font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
+              <Package2 className="w-4 h-4" />
+              Issued Components
+            </Link>
+          )}
           <Link to={`${dashboardPath}?tab=history`} className={cn("flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all", location.search.includes('tab=history') ? "bg-slate-900 text-white shadow-xs font-semibold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900")}>
             <History className="w-4 h-4" />
             History Log
@@ -98,7 +104,7 @@ export default function Layout() {
         <header className="flex items-center justify-between px-3.5 sm:px-6 py-2.5 sm:py-3 bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-2xs">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="md:hidden flex items-center gap-2 min-w-0">
-              <img src="/logo.png" alt="Vinner Lab Logo" className="w-7 h-7 rounded-lg shadow-xs border border-slate-200 shrink-0 object-cover" />
+              <img src="/logo.png" alt="Vinner Lab Logo" className="w-7 h-7 rounded-lg shadow-xs border border-slate-200 shrink-0 bg-white object-contain p-0.5" />
               <span className="text-sm font-extrabold text-slate-900 tracking-tight truncate">Vinner Lab</span>
             </div>
             <div className="hidden md:flex items-center gap-2">
@@ -159,8 +165,14 @@ export default function Layout() {
             <nav className="space-y-1.5 flex-1">
               <Link to={dashboardPath} onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center gap-3 p-3 rounded-xl font-medium text-sm transition-all", (location.pathname === dashboardPath && !location.search.includes('tab=')) ? "bg-slate-900 text-white font-semibold" : "text-slate-600 hover:bg-slate-100")}>
                 <LayoutDashboard className="w-4 h-4" />
-                Dashboard
+                {isAdmin ? 'Dashboard' : 'Explore Components'}
               </Link>
+              {!isAdmin && (
+                <Link to={`${dashboardPath}?tab=issued`} onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center gap-3 p-3 rounded-xl font-medium text-sm transition-all", location.search.includes('tab=issued') ? "bg-slate-900 text-white font-semibold" : "text-slate-600 hover:bg-slate-100")}>
+                  <Package2 className="w-4 h-4" />
+                  Issued Components
+                </Link>
+              )}
               <Link to={`${dashboardPath}?tab=history`} onClick={() => setIsMobileMenuOpen(false)} className={cn("flex items-center gap-3 p-3 rounded-xl font-medium text-sm transition-all", location.search.includes('tab=history') ? "bg-slate-900 text-white font-semibold" : "text-slate-600 hover:bg-slate-100")}>
                 <History className="w-4 h-4" />
                 History Log

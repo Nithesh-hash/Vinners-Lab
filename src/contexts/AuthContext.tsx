@@ -10,7 +10,9 @@ export interface UserProfile {
   regNumber?: string;
   mobileNumber?: string;
   role: 'student' | 'faculty' | 'admin';
+  registrationType?: 'IIC' | 'SSV' | 'FSV';
   studentCode?: string; // e.g. "IIC2026-27-0001"
+  projectCode?: string; // e.g. "SSV2026-27-0001" or "FSV2026-27-0001"
   academicYear?: string;
 }
 
