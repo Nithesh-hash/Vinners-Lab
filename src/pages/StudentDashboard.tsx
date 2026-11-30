@@ -71,7 +71,7 @@ export default function StudentDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  const [sortBy, setSortBy] = useState<'available_desc' | 'name' | 'low_stock'>('available_desc');
+  const [sortBy, setSortBy] = useState<'code_asc' | 'available_desc' | 'name' | 'low_stock'>('code_asc');
   const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
   
   // Modals
@@ -255,14 +255,15 @@ export default function StudentDashboard() {
       }
     }
 
-    // 3. Fetch Lab Inventory (active components only; unconfirmed/crossed-out stay hidden until admin confirms)
-    const invQuery = query(collection(db, 'inventory'), where('isArchived', '==', false));
+    // 3. Fetch Lab Inventory (active, verified-quantity components only)
+    const invQuery = query(collection(db, 'inventory'));
     const unsubInv = onSnapshot(invQuery, (snapshot) => {
       const invData = snapshot.docs
         .map(doc => {
           const data = doc.data() as Component;
+          const missingQty = hasMissingQuantity(data);
           const total =
-            data.totalQuantity === null || data.totalQuantity === undefined
+            missingQty
               ? null
               : Math.max(0, Number(data.totalQuantity) || 0);
           const safeAvailable =
@@ -615,6 +616,7 @@ export default function StudentDashboard() {
     });
 
     result.sort((a, b) => {
+      if (sortBy === 'code_asc') return (a.code || a.id).localeCompare(b.code || b.id);
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       if (sortBy === 'available_desc') return (b.availableQuantity ?? 0) - (a.availableQuantity ?? 0);
       if (sortBy === 'low_stock') return (a.availableQuantity ?? 0) - (b.availableQuantity ?? 0);
@@ -856,9 +858,10 @@ export default function StudentDashboard() {
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider hidden md:inline">Sort:</span>
                   <select
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as 'available_desc' | 'name' | 'low_stock')}
+                    onChange={(e) => setSortBy(e.target.value as 'code_asc' | 'available_desc' | 'name' | 'low_stock')}
                     className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                   >
+                    <option value="code_asc">Component ID (C011 → C056+)</option>
                     <option value="available_desc">Availability (Highest first)</option>
                     <option value="name">Name (A to Z)</option>
                     <option value="low_stock">Low Stock (Needs Attention)</option>
@@ -1138,7 +1141,9 @@ export default function StudentDashboard() {
                                     <span>In Stock — {item.availableQuantity} units ready for issue</span>
                                   </p>
                                   <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                    Ready for immediate student checkout and project assignment.
+                                    {item.quantityBreakdown
+                                      ? `Provisional combined count (${item.quantityBreakdown}). Ready for immediate student checkout.`
+                                      : 'Ready for immediate student checkout and project assignment.'}
                                   </p>
                                 </div>
                               )}

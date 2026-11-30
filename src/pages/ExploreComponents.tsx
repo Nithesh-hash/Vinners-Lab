@@ -48,7 +48,7 @@ export default function ExploreComponents() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  const [sortBy, setSortBy] = useState<'name' | 'available_desc' | 'low_stock'>('available_desc');
+  const [sortBy, setSortBy] = useState<'code_asc' | 'name' | 'available_desc' | 'low_stock'>('code_asc');
 
   // Selected component modal for high-res preview
   const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
@@ -283,6 +283,9 @@ export default function ExploreComponents() {
 
     // Sorting
     result.sort((a, b) => {
+      if (sortBy === 'code_asc') {
+        return (a.code || a.id).localeCompare(b.code || b.id);
+      }
       if (sortBy === 'name') {
         return a.name.localeCompare(b.name);
       }
@@ -504,6 +507,7 @@ export default function ExploreComponents() {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
               >
+                <option value="code_asc">Component ID (C011 → C056+)</option>
                 <option value="available_desc">Availability (Highest first)</option>
                 <option value="name">Name (A to Z)</option>
                 <option value="low_stock">Low Stock (Needs Attention)</option>
