@@ -2,6 +2,20 @@ import { collection, query, where, getDocs, getDoc, doc, writeBatch, Timestamp }
 import { auth, db } from './firebase';
 import type { ProjectCode, ProjectMember, ProjectFaculty, Component, NotificationItem, ProjectIssuedItem, Transaction } from '@/types';
 import { notifyAdminOnIssue } from './emailService';
+import { MASTER_INVENTORY, MASTER_INVENTORY_BY_ID, hasMissingQuantity } from '@/data/masterInventory';
+
+function validateComponentIssuanceStock(comp: Component, totalRequested: number) {
+  if (comp.active === false) {
+    throw new Error(`"${comp.name}" is inactive/unverified and cannot be issued until confirmed.`);
+  }
+  if (hasMissingQuantity(comp)) {
+    throw new Error(`Quantity for "${comp.name}" is missing and pending physical verification.`);
+  }
+  const avail = comp.availableQuantity ?? 0;
+  if (avail < totalRequested) {
+    throw new Error(`Insufficient stock for "${comp.name}". Requested ${totalRequested}, but only ${avail} unit(s) available.`);
+  }
+}
 
 /**
  * Returns current academic year format, e.g. "2026-27"
@@ -542,9 +556,8 @@ export async function issueComponentUnderProjectCode(params: {
 }): Promise<string> {
   const { projectCode, selectedStudent, component, quantity, dueDate, adminId, adminName, notes } = params;
 
-  if (component.availableQuantity < quantity) {
-    throw new Error(`Insufficient stock. Only ${component.availableQuantity} unit(s) available.`);
-  }
+  validateComponentIssuanceStock(component, quantity);
+  const curAvail = Math.max(0, Number(component.availableQuantity) || 0);
 
   const batch = writeBatch(db);
   const txRef = doc(collection(db, 'transactions'));
@@ -591,8 +604,8 @@ export async function issueComponentUnderProjectCode(params: {
   // 2. Update Inventory Quantities
   const compRef = doc(db, 'inventory', component.id);
   batch.update(compRef, cleanForFirestore({
-    availableQuantity: component.availableQuantity - quantity,
-    issuedQuantity: component.issuedQuantity + quantity,
+    availableQuantity: Math.max(0, curAvail - quantity),
+    issuedQuantity: (component.issuedQuantity || 0) + quantity,
     updatedAt: Timestamp.now()
   }));
 
@@ -757,9 +770,7 @@ export async function issueMultipleComponentsUnderProjectCode(params: {
   for (const item of items) {
     if (item.component.id.startsWith('other_')) continue;
     const totalRequested = qtyMap.get(item.component.id) || 0;
-    if (item.component.availableQuantity < totalRequested) {
-      throw new Error(`Insufficient stock for "${item.component.name}". Requested ${totalRequested}, but only ${item.component.availableQuantity} unit(s) available.`);
-    }
+    validateComponentIssuanceStock(item.component, totalRequested);
   }
 
   const batch = writeBatch(db);
@@ -840,9 +851,10 @@ export async function issueMultipleComponentsUnderProjectCode(params: {
       updatedComps.add(item.component.id);
       const totalToDeduct = qtyMap.get(item.component.id) || item.quantity;
       const compRef = doc(db, 'inventory', item.component.id);
+      const curAvail = Math.max(0, Number(item.component.availableQuantity) || 0);
       batch.update(compRef, cleanForFirestore({
-        availableQuantity: item.component.availableQuantity - totalToDeduct,
-        issuedQuantity: item.component.issuedQuantity + totalToDeduct,
+        availableQuantity: Math.max(0, curAvail - totalToDeduct),
+        issuedQuantity: (item.component.issuedQuantity || 0) + totalToDeduct,
         updatedAt: Timestamp.now()
       }));
     }
@@ -1084,9 +1096,7 @@ export async function issueMultipleComponentsToStudent(params: {
   for (const item of items) {
     if (item.component.id.startsWith('other_')) continue;
     const totalRequested = qtyMap.get(item.component.id) || 0;
-    if (item.component.availableQuantity < totalRequested) {
-      throw new Error(`Insufficient stock for "${item.component.name}". Requested ${totalRequested}, but only ${item.component.availableQuantity} unit(s) available.`);
-    }
+    validateComponentIssuanceStock(item.component, totalRequested);
   }
 
   const batch = writeBatch(db);
@@ -1134,8 +1144,9 @@ export async function issueMultipleComponentsToStudent(params: {
       updatedComps.add(item.component.id);
       const totalToDeduct = qtyMap.get(item.component.id) || item.quantity;
       const compRef = doc(db, 'inventory', item.component.id);
+      const curAvail = Math.max(0, Number(item.component.availableQuantity) || 0);
       batch.update(compRef, cleanForFirestore({
-        availableQuantity: item.component.availableQuantity - totalToDeduct,
+        availableQuantity: Math.max(0, curAvail - totalToDeduct),
         issuedQuantity: (item.component.issuedQuantity || 0) + totalToDeduct,
         updatedAt: Timestamp.now()
       }));
@@ -1196,22 +1207,132 @@ export async function issueMultipleComponentsToStudent(params: {
 }
 
 /**
- * Computes next sequential laboratory component code: "IIC-C1", "IIC-C2", "IIC-C3", ...
- * where "C" stands for Component.
+ * Computes next sequential laboratory component ID starting from C057 onwards.
+ * C001-C010 are reserved for later additions; C011-C056 are the master inventory slots.
  */
 export function computeNextComponentCode(components: Component[]): string {
-  const prefix = 'IIC-C';
-  let maxNum = 0;
+  let maxNum = 56;
   for (const comp of components) {
-    const raw = (comp.code || '').trim().toUpperCase();
-    if (raw.startsWith(prefix)) {
-      const numPart = raw.substring(prefix.length);
-      const parsed = parseInt(numPart, 10);
-      if (!isNaN(parsed) && parsed > maxNum) {
-        maxNum = parsed;
+    const candidates = [comp.code, comp.id];
+    for (const c of candidates) {
+      const raw = (c || '').trim().toUpperCase();
+      const match = /^C(\d+)$/.exec(raw);
+      if (match) {
+        const parsed = parseInt(match[1], 10);
+        if (!isNaN(parsed) && parsed > maxNum) {
+          maxNum = parsed;
+        }
       }
     }
   }
-  return `${prefix}${maxNum + 1}`;
+  return `C${String(maxNum + 1).padStart(3, '0')}`;
+}
+
+/**
+ * Replaces the legacy 25-item inventory with the 46-slot C011-C056 master inventory.
+ * Legacy entries are archived (isArchived: true) rather than deleted so historical
+ * transactions and return scans continue resolving safely.
+ */
+export async function syncMasterInventoryCatalogue(
+  existingInventory: Component[]
+): Promise<{ archivedCount: number; syncedCount: number }> {
+  const existingSnap = await getDocs(collection(db, 'inventory'));
+  const existingById = new Map<string, Component>();
+  existingSnap.docs.forEach((d) => {
+    existingById.set(d.id, { id: d.id, ...(d.data() as Omit<Component, 'id'>) });
+  });
+
+  const ops: Array<{ ref: ReturnType<typeof doc>; data: Record<string, any>; merge?: boolean }> = [];
+  let archivedCount = 0;
+
+  // Archive any legacy non-C011..C056 / non-C057+ items (e.g. IIC-C1..IIC-C25) without deleting them
+  for (const docSnap of existingSnap.docs) {
+    const data = docSnap.data() as Component;
+    const docIdUpper = docSnap.id.trim().toUpperCase();
+    const codeUpper = (data.code || '').trim().toUpperCase();
+    const isMasterOrFuture =
+      Boolean(MASTER_INVENTORY_BY_ID[docIdUpper]) || /^C0(?:5[7-9]|[6-9]\d)|^C[1-9]\d{2,}$/.test(docIdUpper || codeUpper);
+
+    if (!isMasterOrFuture && !data.isArchived) {
+      archivedCount += 1;
+      ops.push({
+        ref: docSnap.ref,
+        data: {
+          isArchived: true,
+          active: false,
+          updatedAt: Timestamp.now(),
+        },
+        merge: true,
+      });
+    }
+  }
+
+  // Fallback check from passed array if snapshot wasn't synced
+  if (existingSnap.empty && existingInventory.length > 0) {
+    for (const item of existingInventory) {
+      if (!MASTER_INVENTORY_BY_ID[item.id] && !item.isArchived) {
+        archivedCount += 1;
+        ops.push({
+          ref: doc(db, 'inventory', item.id),
+          data: { isArchived: true, active: false, updatedAt: Timestamp.now() },
+          merge: true,
+        });
+      }
+    }
+  }
+
+  const now = Timestamp.now();
+  for (const item of MASTER_INVENTORY) {
+    const prev = existingById.get(item.id);
+    const issued = Math.max(0, Number(prev?.issuedQuantity) || 0);
+    const damaged = Math.max(0, Number(prev?.damagedQuantity) || 0);
+    const total = item.totalQuantity;
+    const available = total === null ? null : Math.max(0, total - issued - damaged);
+
+    const payload: Record<string, any> = {
+      id: item.id,
+      code: item.code,
+      name: item.name,
+      category: item.category,
+      storageLocation: item.storageLocation,
+      description: item.description,
+      specifications: item.specifications,
+      applications: item.applications || [],
+      operatingVoltage: item.operatingVoltage || null,
+      communicationInterface: item.communicationInterface || null,
+      compatibility: item.compatibility || null,
+      totalQuantity: total,
+      availableQuantity: available,
+      issuedQuantity: issued,
+      damagedQuantity: damaged,
+      lowStockThreshold: item.lowStockThreshold,
+      imageUrl: item.imageUrl,
+      active: item.active,
+      verificationStatus: item.verificationStatus,
+      verificationNote: item.verificationNote || null,
+      quantityBreakdown: item.quantityBreakdown || null,
+      isArchived: false,
+      createdAt: prev?.createdAt || now,
+      updatedAt: now,
+    };
+
+    ops.push({
+      ref: doc(db, 'inventory', item.id),
+      data: payload,
+      merge: true,
+    });
+  }
+
+  // Commit in chunks of 400 (safely below Firestore's 500 writes/batch limit)
+  for (let i = 0; i < ops.length; i += 400) {
+    const chunk = ops.slice(i, i + 400);
+    const batch = writeBatch(db);
+    for (const op of chunk) {
+      batch.set(op.ref, op.data, { merge: op.merge !== false });
+    }
+    await batch.commit();
+  }
+
+  return { archivedCount, syncedCount: MASTER_INVENTORY.length };
 }
 

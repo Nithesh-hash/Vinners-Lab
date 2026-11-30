@@ -23,11 +23,12 @@ import {
   RotateCcw,
   X,
   Clock,
-  ShieldCheck,
   Zap
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import DeveloperBadge from '@/components/DeveloperBadge';
+import ComponentSpecsModal from '@/components/ComponentSpecsModal';
+import { isComponentActive, hasMissingQuantity } from '@/data/masterInventory';
 import { useSEO } from '@/hooks/useSEO';
 
 export default function ExploreComponents() {
@@ -193,8 +194,10 @@ export default function ExploreComponents() {
       const items = snapshot.docs
         .map(doc => {
           const data = doc.data() as Component;
-          const total = Math.max(0, Number(data.totalQuantity) || 0);
-          const safeAvailable = Math.max(0, Math.min(total, Number(data.availableQuantity) || 0));
+          const total = data.totalQuantity === null || data.totalQuantity === undefined ? null : Math.max(0, Number(data.totalQuantity) || 0);
+          const safeAvailable = total === null || data.availableQuantity === null || data.availableQuantity === undefined
+            ? null
+            : Math.max(0, Math.min(total, Number(data.availableQuantity) || 0));
           return {
             ...data,
             id: doc.id,
@@ -202,10 +205,10 @@ export default function ExploreComponents() {
             availableQuantity: safeAvailable
           } as Component;
         })
-        .filter(doc => !doc.isArchived);
+        .filter(doc => isComponentActive(doc) && !hasMissingQuantity(doc));
 
       // Sort default by available quantity desc
-      items.sort((a, b) => b.availableQuantity - a.availableQuantity);
+      items.sort((a, b) => (b.availableQuantity ?? 0) - (a.availableQuantity ?? 0));
       setComponents(items);
       setLoading(false);
       setError(null);
@@ -244,7 +247,7 @@ export default function ExploreComponents() {
   // Filtered & Sorted Components
   const filteredComponents = useMemo(() => {
     let result = components.filter(item => {
-      // Search query filter (matches name, description, category, ID)
+      // Search query filter (matches name, description, category, ID, specs)
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matchesName = item.name.toLowerCase().includes(q);
@@ -252,7 +255,8 @@ export default function ExploreComponents() {
         const matchesDesc = (item.description || '').toLowerCase().includes(q);
         const matchesCat = (item.category || '').toLowerCase().includes(q);
         const matchesId = item.id.toLowerCase().includes(q);
-        if (!matchesName && !matchesCode && !matchesDesc && !matchesCat && !matchesId) {
+        const matchesSpecs = Object.values(item.specifications || {}).some(v => v.toLowerCase().includes(q));
+        if (!matchesName && !matchesCode && !matchesDesc && !matchesCat && !matchesId && !matchesSpecs) {
           return false;
         }
       }
@@ -264,13 +268,14 @@ export default function ExploreComponents() {
         }
       }
 
+      const avail = item.availableQuantity ?? 0;
       // Availability filter
       if (availabilityFilter === 'in_stock') {
-        if (item.availableQuantity <= 0) return false;
+        if (avail <= 0) return false;
       } else if (availabilityFilter === 'low_stock') {
-        if (item.availableQuantity <= 0 || item.availableQuantity > item.lowStockThreshold) return false;
+        if (avail <= 0 || avail > item.lowStockThreshold) return false;
       } else if (availabilityFilter === 'out_of_stock') {
-        if (item.availableQuantity > 0) return false;
+        if (avail > 0) return false;
       }
 
       return true;
@@ -282,10 +287,10 @@ export default function ExploreComponents() {
         return a.name.localeCompare(b.name);
       }
       if (sortBy === 'available_desc') {
-        return b.availableQuantity - a.availableQuantity;
+        return (b.availableQuantity ?? 0) - (a.availableQuantity ?? 0);
       }
       if (sortBy === 'low_stock') {
-        return a.availableQuantity - b.availableQuantity;
+        return (a.availableQuantity ?? 0) - (b.availableQuantity ?? 0);
       }
       return 0;
     });
@@ -299,8 +304,8 @@ export default function ExploreComponents() {
     const totalUnits = components.reduce((sum, c) => sum + (c.totalQuantity || 0), 0);
     const availableUnits = components.reduce((sum, c) => sum + (c.availableQuantity || 0), 0);
     const issuedUnits = totalUnits - availableUnits;
-    const inStockCount = components.filter(c => c.availableQuantity > 0).length;
-    const outOfStockCount = components.filter(c => c.availableQuantity <= 0).length;
+    const inStockCount = components.filter(c => (c.availableQuantity ?? 0) > 0).length;
+    const outOfStockCount = components.filter(c => (c.availableQuantity ?? 0) <= 0).length;
 
     return {
       totalComponents,
@@ -661,9 +666,12 @@ export default function ExploreComponents() {
           ) : (
             <div className="space-y-5 sm:space-y-6">
               {filteredComponents.map((component) => {
-                const isOutOfStock = component.availableQuantity <= 0;
-                const isLowStock = !isOutOfStock && component.availableQuantity <= component.lowStockThreshold;
-                const isInStock = component.availableQuantity > component.lowStockThreshold;
+                const avail = component.availableQuantity ?? 0;
+                const total = component.totalQuantity ?? 0;
+                const issued = component.issuedQuantity ?? Math.max(0, total - avail);
+                const isOutOfStock = avail <= 0;
+                const isLowStock = !isOutOfStock && avail <= component.lowStockThreshold;
+                const isInStock = avail > component.lowStockThreshold;
 
                 return (
                   <article
@@ -840,9 +848,9 @@ export default function ExploreComponents() {
 
                         {/* Stock Metric Pills */}
                         <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
-                          <span>Available: <strong className="text-slate-900 font-bold">{component.availableQuantity}</strong> units</span>
-                          <span>Issued: <strong className="text-slate-700 font-semibold">{component.totalQuantity - component.availableQuantity}</strong></span>
-                          <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{component.totalQuantity}</strong> units</span>
+                          <span>Available: <strong className="text-slate-900 font-bold">{avail}</strong> units</span>
+                          <span>Issued: <strong className="text-slate-700 font-semibold">{issued}</strong></span>
+                          <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{total}</strong> units</span>
                         </div>
                       </div>
                     </div>
@@ -855,128 +863,19 @@ export default function ExploreComponents() {
       </main>
 
       {/* MODAL: FULL RESOLUTION PREVIEW & SPECS */}
-      {previewComponent && (
-        <div 
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
-          onClick={() => setPreviewComponent(null)}
-        >
-          <div 
-            className="bg-white rounded-3xl max-w-2xl w-full max-h-[92dvh] overflow-hidden flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
+      <ComponentSpecsModal
+        component={previewComponent}
+        onClose={() => setPreviewComponent(null)}
+        borrowTip="Log in as a Student, request authorization under an SSV or FSV Project Code, or show your Registration Number at the lab administrator counter."
+        footerActions={
+          <Link
+            to="/login?type=student"
+            className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
           >
-            {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shadow-2xs">
-                  {getCategoryIcon(previewComponent.category)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-serif text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">{previewComponent.name}</h3>
-                    {previewComponent.code && (
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {previewComponent.code}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-medium tracking-wide">Category: {previewComponent.category}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setPreviewComponent(null)}
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
-              {/* Photo Large Container */}
-              <div className="w-full h-64 sm:h-80 bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden flex items-center justify-center p-4 relative shadow-inner">
-                {previewComponent.imageUrl ? (
-                  <img
-                    src={previewComponent.imageUrl}
-                    alt={previewComponent.name}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
-                    <Package className="w-16 h-16 stroke-1" />
-                    <span className="text-xs font-semibold">No high-res photo uploaded</span>
-                  </div>
-                )}
-                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs text-xs font-bold text-slate-800 shadow-xs border border-slate-200">
-                  {previewComponent.availableQuantity > 0 
-                    ? `🟢 ${previewComponent.availableQuantity} Units Available`
-                    : '🔴 Out of Stock'}
-                </div>
-              </div>
-
-              {/* Description & Technical Specs */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Description & Specifications
-                </h4>
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                  {previewComponent.description || 'Standard laboratory hardware module.'}
-                </div>
-              </div>
-
-              {/* Availability Breakdown */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Current Lab Stock Status
-                </h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
-                    <p className="text-xs text-emerald-700 font-semibold">Available Stock</p>
-                    <p className="text-2xl font-extrabold text-emerald-800 mt-1">{previewComponent.availableQuantity}</p>
-                    <p className="text-[10px] text-emerald-600 mt-0.5">Units in lab</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
-                    <p className="text-xs text-amber-700 font-semibold">Currently Issued</p>
-                    <p className="text-2xl font-extrabold text-amber-800 mt-1">{previewComponent.totalQuantity - previewComponent.availableQuantity}</p>
-                    <p className="text-[10px] text-amber-600 mt-0.5">Units on loan</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                    <p className="text-xs text-slate-600 font-semibold">Total Inventory</p>
-                    <p className="text-2xl font-extrabold text-slate-900 mt-1">{previewComponent.totalQuantity}</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Lab capacity</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Issuance Instructions */}
-              <div className="p-4 rounded-2xl bg-brand-50/60 border border-brand-200/80 text-xs text-brand-900 space-y-1">
-                <p className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-brand-600" />
-                  How to borrow this component at Vinner Lab
-                </p>
-                <p className="text-brand-800/80 leading-relaxed">
-                  Log in as a Student, request authorization under an SSV or FSV Project Code, or show your Registration Number at the lab administrator counter.
-                </p>
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2 shrink-0">
-              <button
-                onClick={() => setPreviewComponent(null)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-              >
-                Close View
-              </button>
-              <Link
-                to="/login?type=student"
-                className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-              >
-                Sign in to Checkout
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
+            Sign in to Checkout
+          </Link>
+        }
+      />
 
       {/* Footer */}
       <footer className="mt-auto border-t border-slate-200/80 bg-white py-4 px-4 sm:px-8 text-center text-xs text-slate-400">

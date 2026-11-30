@@ -1,9 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { collection, query, getDocs, doc, writeBatch, where, Timestamp, onSnapshot } from 'firebase/firestore';
+import { collection, query, getDocs, doc, writeBatch, where, Timestamp, onSnapshot, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import type { Transaction, Component, ProjectCode, ProjectFaculty, IssueRequest, IssueRequestItem } from '@/types';
+import type { Transaction, Component, ProjectCode, ProjectFaculty, IssueRequest, IssueRequestItem, ComponentVerificationStatus } from '@/types';
 import { 
   Plus, 
   Search, 
@@ -41,7 +41,31 @@ import IssueToStudentModal from '@/components/IssueToStudentModal';
 import NotificationsModal from '@/components/NotificationsModal';
 import IssueInvoiceModal from '@/components/IssueInvoiceModal';
 import ImageUploadField from '@/components/ImageUploadField';
-import { getDueDateStatus, checkAndAutoSendDueDateNotifications, deleteProjectCodeRecord, computeNextComponentCode } from '@/lib/projectCodeService';
+import ComponentSpecsModal from '@/components/ComponentSpecsModal';
+import { getDueDateStatus, checkAndAutoSendDueDateNotifications, deleteProjectCodeRecord, computeNextComponentCode, syncMasterInventoryCatalogue, cleanForFirestore } from '@/lib/projectCodeService';
+import { MASTER_INVENTORY, hasMissingQuantity, isComponentActive, VERIFICATION_STATUS_META } from '@/data/masterInventory';
+
+function formatSpecsToText(specs?: Record<string, string>): string {
+  if (!specs) return '';
+  return Object.entries(specs)
+    .map(([k, v]) => `${k}: ${v}`)
+    .join('\n');
+}
+
+function parseSpecsFromText(text: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const colonIdx = line.indexOf(':');
+    if (colonIdx > 0) {
+      const k = line.slice(0, colonIdx).trim();
+      const v = line.slice(colonIdx + 1).trim();
+      if (k && v) result[k] = v;
+    }
+  }
+  return result;
+}
 import { getEmailConfig, saveEmailConfig, sendTestEmail, notifyAdminOnIssue, DEFAULT_EMAIL_CONFIG, type EmailConfig } from '@/lib/emailService';
 import { adminProcessIssueRequest, adminRejectIssueRequest } from '@/lib/issueRequestService';
 import { useSEO } from '@/hooks/useSEO';
@@ -74,18 +98,25 @@ export default function AdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  const [sortBy, setSortBy] = useState<'available_desc' | 'name' | 'low_stock'>('available_desc');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'pending_verification'>('all');
+  const [sortBy, setSortBy] = useState<'code_asc' | 'available_desc' | 'name' | 'low_stock'>('code_asc');
   const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
+  const [isSyncingCatalogue, setIsSyncingCatalogue] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const autoSyncAttemptedRef = useRef(false);
   
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [editComponent, setEditComponent] = useState<Component | null>(null);
+  const [editSpecsText, setEditSpecsText] = useState('');
   const [newComponent, setNewComponent] = useState({ 
     code: '',
     name: '', 
     category: 'Microcontrollers', 
+    storageLocation: 'Rack-MIC',
     description: '', 
+    specificationsText: '',
     quantity: 1, 
     threshold: 2,
     imageUrl: ''
@@ -97,12 +128,20 @@ export default function AdminDashboard() {
       code: computeNextComponentCode(inventory),
       name: '', 
       category: 'Microcontrollers', 
+      storageLocation: 'Rack-MIC',
       description: '', 
+      specificationsText: '',
       quantity: 1, 
       threshold: 2,
       imageUrl: ''
     });
     setShowAddModal(true);
+  };
+
+  const handleOpenEditModal = (comp: Component) => {
+    setEditComponent({ ...comp });
+    setEditSpecsText(formatSpecsToText(comp.specifications));
+    setShowEditModal(true);
   };
 
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
@@ -288,44 +327,41 @@ export default function AdminDashboard() {
       let hadDiscrepancy = false;
       const batch = writeBatch(db);
 
-      // Determine highest existing IIC-C number among non-archived items
-      let maxCodeNum = 0;
-      snapshot.docs.forEach(docSnap => {
-        const c = ((docSnap.data() as Component).code || '').trim().toUpperCase();
-        if (c.startsWith('IIC-C')) {
-          const num = parseInt(c.substring(5), 10);
-          if (!isNaN(num) && num > maxCodeNum) maxCodeNum = num;
-        }
-      });
+      // Track existing items; preserve C011-C056 / C057+ codes and nullable quantities
+      const existingList = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as Omit<Component, 'id'>) }));
 
       const invData = snapshot.docs
         .map(docSnap => {
           const data = docSnap.data() as Component;
-          const total = Math.max(0, Number(data.totalQuantity) || 0);
+          const isMissingQty = hasMissingQuantity(data);
+          const total = isMissingQty ? null : Math.max(0, Number(data.totalQuantity) || 0);
           const issued = Math.max(0, Number(data.issuedQuantity) || 0);
           const damaged = Math.max(0, Number(data.damagedQuantity) || 0);
           
-          // Logical maximum available stock: total minus active loans and damaged items
-          const maxAllowed = Math.max(0, total - issued - damaged);
-          let safeAvailable = Math.max(0, Number(data.availableQuantity) || 0);
+          const maxAllowed = total === null ? null : Math.max(0, total - issued - damaged);
+          let safeAvailable: number | null =
+            total === null || data.availableQuantity === null || data.availableQuantity === undefined
+              ? null
+              : Math.max(0, Number(data.availableQuantity) || 0);
 
           let componentCode = data.code ? data.code.trim().toUpperCase() : '';
           let docUpdated = false;
           const docUpdates: any = {};
 
-          // Auto-assign IIC-C code if missing (e.g. IIC-C1, IIC-C2...)
-          if (!data.isArchived && (!componentCode || !componentCode.startsWith('IIC-C'))) {
-            maxCodeNum += 1;
-            componentCode = `IIC-C${maxCodeNum}`;
+          // Only auto-assign next C057+ code if component has no code at all
+          if (!data.isArchived && !componentCode) {
+            componentCode = computeNextComponentCode(existingList);
             docUpdates.code = componentCode;
             docUpdated = true;
           }
 
-          // Invariant: Available stock can never exceed totalQuantity or maxAllowed
-          if (safeAvailable > total || safeAvailable > maxAllowed) {
-            safeAvailable = Math.min(total, maxAllowed);
-            docUpdates.availableQuantity = safeAvailable;
-            docUpdated = true;
+          // Invariant: Numeric available stock can never exceed totalQuantity or maxAllowed
+          if (total !== null && maxAllowed !== null && safeAvailable !== null) {
+            if (safeAvailable > total || safeAvailable > maxAllowed) {
+              safeAvailable = Math.min(total, maxAllowed);
+              docUpdates.availableQuantity = safeAvailable;
+              docUpdated = true;
+            }
           }
 
           if (docUpdated) {
@@ -350,6 +386,18 @@ export default function AdminDashboard() {
         batch.commit().catch(err => console.warn("Auto-healed inventory stock count/code discrepancy:", err));
       }
 
+      // One-time automatic migration if legacy IIC-C* items exist without any C011-C056 master items yet
+      const hasLegacyActive = invData.some(i => (i.code || '').toUpperCase().startsWith('IIC-C'));
+      const hasMasterItems = invData.some(i => /^C0(1[1-9]|[2-4]\d|5[0-6])$/.test((i.code || i.id).toUpperCase()));
+      if (hasLegacyActive && !hasMasterItems && !autoSyncAttemptedRef.current) {
+        autoSyncAttemptedRef.current = true;
+        syncMasterInventoryCatalogue(invData)
+          .then(({ archivedCount, syncedCount }) => {
+            setSyncNotice(`Synced ${syncedCount} master inventory slots (C011–C056) and archived ${archivedCount} legacy entries while preserving all historical transactions.`);
+          })
+          .catch(err => console.warn('Auto master inventory migration skipped:', err));
+      }
+
       setInventory(invData);
     });
 
@@ -371,79 +419,40 @@ export default function AdminDashboard() {
   }, []);
 
   const handleSeedInventory = async () => {
-    if (inventory.length > 0) return alert("Inventory already has items.");
     setIsSeeding(true);
+    setIsSyncingCatalogue(true);
     try {
-      const batch = writeBatch(db);
-      const items = [
-        { 
-          name: 'ESP32 Development Board', 
-          category: 'Microcontrollers', 
-          description: 'Wi-Fi & Bluetooth Dual-Core MCU with integrated antenna, 30 GPIOs, USB-C interface', 
-          qty: 15,
-          imageUrl: 'https://images.unsplash.com/photo-1553406830-ef2513450d76?w=600&auto=format&fit=crop&q=80'
-        },
-        { 
-          name: 'Arduino Uno R3', 
-          category: 'Microcontrollers', 
-          description: 'ATmega328P based microcontroller board with 14 digital I/O pins, 6 analog inputs', 
-          qty: 20,
-          imageUrl: 'https://images.unsplash.com/photo-1608564697071-ddf911d81370?w=600&auto=format&fit=crop&q=80'
-        },
-        { 
-          name: 'Raspberry Pi 4 Model B', 
-          category: 'SBC', 
-          description: '4GB RAM quad-core 64-bit microcomputer with Dual 4K Micro-HDMI, Gigabit Ethernet', 
-          qty: 5,
-          imageUrl: 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=600&auto=format&fit=crop&q=80'
-        },
-        { 
-          name: 'DHT22 Digital Sensor', 
-          category: 'Sensors', 
-          description: 'High-precision calibrated digital temperature & relative humidity sensor module', 
-          qty: 30,
-          imageUrl: 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600&auto=format&fit=crop&q=80'
-        },
-        { 
-          name: 'Ultrasonic Distance Sensor', 
-          category: 'Sensors', 
-          description: 'HC-SR04 sonar precision distance sensor with 2cm-400cm non-contact measurement', 
-          qty: 25,
-          imageUrl: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80'
-        },
-        { 
-          name: 'Motor Driver Shield', 
-          category: 'Modules', 
-          description: 'L298N dual H-bridge high power stepper & DC motor driver module', 
-          qty: 10,
-          imageUrl: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80'
-        },
-      ];
-
-      items.forEach((item, idx) => {
-        const docRef = doc(collection(db, 'inventory'));
-        batch.set(docRef, {
-          id: docRef.id,
-          code: `IIC-C${idx + 1}`,
-          name: item.name,
-          category: item.category,
-          description: item.description,
-          imageUrl: item.imageUrl || '',
-          totalQuantity: item.qty,
-          availableQuantity: item.qty,
-          issuedQuantity: 0,
-          lowStockThreshold: 2,
-          isArchived: false,
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now()
-        });
-      });
-      await batch.commit();
+      const { archivedCount, syncedCount } = await syncMasterInventoryCatalogue(inventory);
+      setSyncNotice(`Synced ${syncedCount} master inventory components (C011–C056)${archivedCount > 0 ? ` and archived ${archivedCount} legacy items` : ''}. Historical loans and student records remain intact.`);
     } catch (e) {
       console.error(e);
-      alert("Failed to seed inventory");
+      alert("Failed to sync master inventory catalogue");
     } finally {
       setIsSeeding(false);
+      setIsSyncingCatalogue(false);
+    }
+  };
+
+  const handleToggleComponentActive = async (item: Component) => {
+    const currentlyActive = isComponentActive(item);
+    if (!currentlyActive && hasMissingQuantity(item)) {
+      alert(`Please open Edit on ${item.code || item.name} and enter the confirmed stock quantity before activating.`);
+      handleOpenEditModal(item);
+      return;
+    }
+    try {
+      const nextActive = !currentlyActive;
+      const updates: Record<string, any> = {
+        active: nextActive,
+        updatedAt: Timestamp.now(),
+      };
+      if (nextActive && item.verificationStatus && item.verificationStatus !== 'verified') {
+        updates.verificationStatus = 'verified';
+        updates.verificationNote = null;
+      }
+      await updateDoc(doc(db, 'inventory', item.id), updates);
+    } catch {
+      alert("Error updating component activation state");
     }
   };
 
@@ -451,27 +460,32 @@ export default function AdminDashboard() {
     e.preventDefault();
     try {
       const batch = writeBatch(db);
-      const docRef = doc(collection(db, 'inventory'));
       const assignedCode = newComponent.code?.trim().toUpperCase() || computeNextComponentCode(inventory);
+      const docRef = doc(db, 'inventory', assignedCode);
+      const specs = parseSpecsFromText(newComponent.specificationsText);
 
-      batch.set(docRef, {
-        id: docRef.id,
+      batch.set(docRef, cleanForFirestore({
+        id: assignedCode,
         code: assignedCode,
-        name: newComponent.name,
-        category: newComponent.category,
-        description: newComponent.description,
+        name: newComponent.name.trim(),
+        category: newComponent.category.trim(),
+        storageLocation: newComponent.storageLocation.trim() || `Rack-${newComponent.category.slice(0, 3).toUpperCase()}`,
+        description: newComponent.description.trim(),
+        specifications: specs,
         imageUrl: newComponent.imageUrl || '',
         totalQuantity: Number(newComponent.quantity),
         availableQuantity: Number(newComponent.quantity),
         issuedQuantity: 0,
         lowStockThreshold: Number(newComponent.threshold),
+        active: true,
+        verificationStatus: 'verified',
         isArchived: false,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now()
-      });
+      }));
       await batch.commit();
       setShowAddModal(false);
-      setNewComponent({ code: '', name: '', category: 'Microcontrollers', description: '', quantity: 1, threshold: 2, imageUrl: '' });
+      setNewComponent({ code: '', name: '', category: 'Microcontrollers', storageLocation: 'Rack-MIC', description: '', specificationsText: '', quantity: 1, threshold: 2, imageUrl: '' });
     } catch {
       alert("Error adding component");
     }
@@ -483,30 +497,41 @@ export default function AdminDashboard() {
     try {
       const batch = writeBatch(db);
       const docRef = doc(db, 'inventory', editComponent.id);
-      
-      const newTotal = Math.max(1, Number(editComponent.totalQuantity));
-      const currentItem = inventory.find(i => i.id === editComponent.id);
-      const currentIssued = Math.max(0, currentItem?.issuedQuantity || 0);
-      const currentDamaged = Math.max(0, currentItem?.damagedQuantity || 0);
-      
-      // Calculate intended available quantity
-      const inputAvailable = editComponent.availableQuantity !== undefined
-        ? Number(editComponent.availableQuantity)
-        : (currentItem?.availableQuantity || 0);
+      const isMissing = editComponent.verificationStatus === 'quantity_missing' || editComponent.totalQuantity === null;
 
-      // Invariant: Available can never exceed totalQuantity and cannot exceed (total - issued - damaged)
-      const maxAllowed = Math.max(0, newTotal - currentIssued - currentDamaged);
-      const safeAvailable = Math.max(0, Math.min(newTotal, Math.min(maxAllowed, inputAvailable)));
+      let newTotal: number | null = null;
+      let safeAvailable: number | null = null;
+
+      if (!isMissing) {
+        newTotal = Math.max(1, Number(editComponent.totalQuantity));
+        const currentItem = inventory.find(i => i.id === editComponent.id);
+        const currentIssued = Math.max(0, currentItem?.issuedQuantity || 0);
+        const currentDamaged = Math.max(0, currentItem?.damagedQuantity || 0);
+
+        const inputAvailable = editComponent.availableQuantity !== null && editComponent.availableQuantity !== undefined
+          ? Number(editComponent.availableQuantity)
+          : newTotal;
+
+        const maxAllowed = Math.max(0, newTotal - currentIssued - currentDamaged);
+        safeAvailable = Math.max(0, Math.min(newTotal, Math.min(maxAllowed, inputAvailable)));
+      }
+
+      const specs = parseSpecsFromText(editSpecsText);
 
       batch.update(docRef, {
-        code: editComponent.code?.trim().toUpperCase() || '',
-        name: editComponent.name,
-        category: editComponent.category,
-        description: editComponent.description,
+        code: editComponent.code?.trim().toUpperCase() || editComponent.id,
+        name: editComponent.name.trim(),
+        category: editComponent.category.trim(),
+        storageLocation: editComponent.storageLocation?.trim() || null,
+        description: editComponent.description.trim(),
+        specifications: specs,
         imageUrl: editComponent.imageUrl || '',
         totalQuantity: newTotal,
         availableQuantity: safeAvailable,
         lowStockThreshold: Number(editComponent.lowStockThreshold),
+        active: isMissing ? false : editComponent.active !== false,
+        verificationStatus: editComponent.verificationStatus || 'verified',
+        verificationNote: editComponent.verificationNote?.trim() || null,
         updatedAt: Timestamp.now()
       });
       await batch.commit();
@@ -532,7 +557,11 @@ export default function AdminDashboard() {
       if (snap.empty) return alert("Student with specified Registration Number was not found!");
       const student = snap.docs[0].data();
 
-      if (checkoutData.component.availableQuantity < checkoutData.quantity) return alert("Not enough available stock!");
+      if (checkoutData.component.active === false || hasMissingQuantity(checkoutData.component)) {
+        return alert("This component is inactive or pending stock verification and cannot be issued yet.");
+      }
+      const curAvail = checkoutData.component.availableQuantity ?? 0;
+      if (curAvail < checkoutData.quantity) return alert("Not enough available stock!");
 
       const batch = writeBatch(db);
       const txRef = doc(collection(db, 'transactions'));
@@ -558,8 +587,8 @@ export default function AdminDashboard() {
 
       const compRef = doc(db, 'inventory', checkoutData.component.id);
       batch.update(compRef, {
-        availableQuantity: checkoutData.component.availableQuantity - checkoutData.quantity,
-        issuedQuantity: checkoutData.component.issuedQuantity + checkoutData.quantity
+        availableQuantity: Math.max(0, curAvail - checkoutData.quantity),
+        issuedQuantity: (checkoutData.component.issuedQuantity || 0) + checkoutData.quantity
       });
 
       await batch.commit();
@@ -589,10 +618,10 @@ export default function AdminDashboard() {
   // Metrics
   const activeTransactions = transactions.filter(t => t.status !== 'Returned');
   const overdueCount = activeTransactions.filter(t => t.status === 'Overdue' || isOverdue(t.expectedReturnDate)).length;
-  const availableUnits = inventory.reduce((a, b) => a + b.availableQuantity, 0);
-  const issuedUnits = inventory.reduce((a, b) => a + b.issuedQuantity, 0);
+  const availableUnits = inventory.reduce((a, b) => a + (b.active === false || b.availableQuantity == null ? 0 : b.availableQuantity), 0);
+  const issuedUnits = inventory.reduce((a, b) => a + (b.issuedQuantity || 0), 0);
 
-  // Filtered & sorted inventory (matching StudentDashboard Explore UI)
+  // Filtered & sorted inventory (matching StudentDashboard Explore UI + Admin verification filters)
   const categories = useMemo(() => {
     const set = new Set<string>();
     inventory.forEach(i => {
@@ -604,9 +633,20 @@ export default function AdminDashboard() {
   }, [inventory]);
 
   const inventoryStats = useMemo(() => {
-    const inStockCount = inventory.filter(c => c.availableQuantity > 0).length;
-    const outOfStockCount = inventory.filter(c => c.availableQuantity <= 0).length;
-    return { inStockCount, outOfStockCount };
+    const inStockCount = inventory.filter(c => !hasMissingQuantity(c) && (c.availableQuantity ?? 0) > 0).length;
+    const outOfStockCount = inventory.filter(c => !hasMissingQuantity(c) && (c.availableQuantity ?? 0) <= 0).length;
+    const pendingCount = inventory.filter(
+      c => c.active === false || (c.verificationStatus && c.verificationStatus !== 'verified')
+    ).length;
+    const activeCount = inventory.filter(c => isComponentActive(c)).length;
+    return { inStockCount, outOfStockCount, pendingCount, activeCount };
+  }, [inventory]);
+
+  const needsMasterSync = useMemo(() => {
+    const hasLegacy = inventory.some(i => (i.code || '').toUpperCase().startsWith('IIC-C'));
+    const masterIdsPresent = new Set(inventory.map(i => i.id.toUpperCase()));
+    const missingAnyMaster = MASTER_INVENTORY.some(m => !masterIdsPresent.has(m.id));
+    return hasLegacy || missingAnyMaster;
   }, [inventory]);
 
   const filteredInventory = useMemo(() => {
@@ -617,9 +657,19 @@ export default function AdminDashboard() {
         (item.code && item.code.toLowerCase().includes(q)) ||
         (item.category || '').toLowerCase().includes(q) ||
         (item.description && item.description.toLowerCase().includes(q)) ||
+        Object.values(item.specifications || {}).some(v => v.toLowerCase().includes(q)) ||
         item.id.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
+
+      if (statusFilter === 'active' && !isComponentActive(item)) return false;
+      if (
+        statusFilter === 'pending_verification' &&
+        isComponentActive(item) &&
+        (!item.verificationStatus || item.verificationStatus === 'verified')
+      ) {
+        return false;
+      }
 
       if (categoryFilter !== 'all') {
         if ((item.category || '').toLowerCase() !== categoryFilter.toLowerCase()) {
@@ -628,22 +678,27 @@ export default function AdminDashboard() {
       }
 
       const threshold = item.lowStockThreshold ?? 2;
-      if (availabilityFilter === 'in_stock' && item.availableQuantity <= 0) return false;
-      if (availabilityFilter === 'low_stock' && (item.availableQuantity <= 0 || item.availableQuantity > threshold)) return false;
-      if (availabilityFilter === 'out_of_stock' && item.availableQuantity > 0) return false;
+      const missingQty = hasMissingQuantity(item);
+      const avail = item.availableQuantity ?? 0;
+      if (availabilityFilter === 'in_stock' && (missingQty || avail <= 0)) return false;
+      if (availabilityFilter === 'low_stock' && (missingQty || avail <= 0 || avail > threshold)) return false;
+      if (availabilityFilter === 'out_of_stock' && (missingQty || avail > 0)) return false;
 
       return true;
     });
 
     result.sort((a, b) => {
+      if (sortBy === 'code_asc') {
+        return (a.code || a.id).localeCompare(b.code || b.id);
+      }
       if (sortBy === 'name') return a.name.localeCompare(b.name);
-      if (sortBy === 'available_desc') return b.availableQuantity - a.availableQuantity;
-      if (sortBy === 'low_stock') return a.availableQuantity - b.availableQuantity;
+      if (sortBy === 'available_desc') return (b.availableQuantity ?? -1) - (a.availableQuantity ?? -1);
+      if (sortBy === 'low_stock') return (a.availableQuantity ?? Number.MAX_SAFE_INTEGER) - (b.availableQuantity ?? Number.MAX_SAFE_INTEGER);
       return 0;
     });
 
     return result;
-  }, [inventory, searchQuery, categoryFilter, availabilityFilter, sortBy]);
+  }, [inventory, searchQuery, categoryFilter, availabilityFilter, statusFilter, sortBy]);
 
   const getComponentIcon = (category: string) => {
     switch (category.toLowerCase()) {
@@ -902,17 +957,51 @@ export default function AdminDashboard() {
       {/* TAB 1: HARDWARE INVENTORY (Editorial Showcase UI matching Student Explore Components) */}
       {activeTab === 'inventory' && (
         <div className="space-y-6">
+          {syncNotice && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 p-3.5 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{syncNotice}</span>
+              </div>
+              <button type="button" onClick={() => setSyncNotice(null)} className="text-emerald-700 hover:text-emerald-900 cursor-pointer p-1">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {needsMasterSync && (
+            <div className="bg-amber-50 border border-amber-200 text-amber-900 p-4 rounded-2xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="font-bold flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>Master Inventory Sync Ready (46 Slots: C011–C056)</span>
+                </p>
+                <p className="text-amber-800/90">
+                  Archives legacy IIC-C entries safely without deleting historical transactions, and populates C011–C056 with local images, specs, and verification flags.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSyncingCatalogue}
+                onClick={handleSeedInventory}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {isSyncingCatalogue ? 'Syncing C011–C056...' : 'Sync C011–C056 Catalogue'}
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-1">
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Lab Hardware Inventory</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Manage component stock, threshold limits, inspect specifications, and issue to students</p>
+              <p className="text-xs text-slate-500 mt-0.5">Manage component stock (C011–C056 &amp; C057+), inspect specifications, verify pending items, and issue to students</p>
             </div>
             <span className="text-xs font-medium text-slate-500">
               Showing <strong className="text-slate-900">{filteredInventory.length}</strong> {filteredInventory.length === 1 ? 'Component' : 'Components'}
             </span>
           </div>
 
-          {/* SEARCH & FILTERS BAR (Matching Student Explore UI) */}
+          {/* SEARCH & FILTERS BAR (Matching Student Explore UI + Admin Status Filter) */}
           <section className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
             {/* Search Input Row */}
             <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
@@ -920,7 +1009,7 @@ export default function AdminDashboard() {
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search components by name, code, category, or specs (e.g. ESP32, Sensor, Pi, Driver)..."
+                  placeholder="Search components by ID (C011–C056), name, category, or specs..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-11 pr-10 py-3 sm:py-3.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-sm sm:text-base rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
@@ -942,9 +1031,10 @@ export default function AdminDashboard() {
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider hidden md:inline">Sort:</span>
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'available_desc' | 'name' | 'low_stock')}
+                  onChange={(e) => setSortBy(e.target.value as 'code_asc' | 'available_desc' | 'name' | 'low_stock')}
                   className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                 >
+                  <option value="code_asc">Component ID (C011 → C056+)</option>
                   <option value="available_desc">Availability (Highest first)</option>
                   <option value="name">Name (A to Z)</option>
                   <option value="low_stock">Low Stock (Needs Attention)</option>
@@ -958,12 +1048,13 @@ export default function AdminDashboard() {
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   Categories
                 </span>
-                {(categoryFilter !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
+                {(categoryFilter !== 'all' || availabilityFilter !== 'all' || statusFilter !== 'all' || searchQuery) && (
                   <button
                     type="button"
                     onClick={() => {
                       setCategoryFilter('all');
                       setAvailabilityFilter('all');
+                      setStatusFilter('all');
                       setSearchQuery('');
                     }}
                     className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1 cursor-pointer"
@@ -1006,25 +1097,48 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            {/* Availability Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pt-1 border-t border-slate-100 scrollbar-none">
+            {/* Availability & Verification Filter Pills */}
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-                Availability:
+                Status:
               </span>
               <button
                 type="button"
-                onClick={() => setAvailabilityFilter('all')}
+                onClick={() => { setAvailabilityFilter('all'); setStatusFilter('all'); }}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                  availabilityFilter === 'all'
+                  availabilityFilter === 'all' && statusFilter === 'all'
                     ? 'bg-slate-800 text-white shadow-2xs'
                     : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
-                All Items
+                All Items ({inventory.length})
               </button>
               <button
                 type="button"
-                onClick={() => setAvailabilityFilter('in_stock')}
+                onClick={() => setStatusFilter(statusFilter === 'active' ? 'all' : 'active')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  statusFilter === 'active'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-700 bg-slate-100 hover:bg-slate-200/70'
+                }`}
+              >
+                <span>Active Catalog ({inventoryStats.activeCount})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStatusFilter(statusFilter === 'pending_verification' ? 'all' : 'pending_verification')}
+                className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
+                  statusFilter === 'pending_verification'
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-amber-800 bg-amber-50/70 hover:bg-amber-100/70 border border-amber-200/70'
+                }`}
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                Pending Verification ({inventoryStats.pendingCount})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAvailabilityFilter(availabilityFilter === 'in_stock' ? 'all' : 'in_stock')}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                   availabilityFilter === 'in_stock'
                     ? 'bg-emerald-600 text-white shadow-2xs'
@@ -1032,11 +1146,11 @@ export default function AdminDashboard() {
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                In Stock Only ({inventoryStats.inStockCount})
+                In Stock ({inventoryStats.inStockCount})
               </button>
               <button
                 type="button"
-                onClick={() => setAvailabilityFilter('low_stock')}
+                onClick={() => setAvailabilityFilter(availabilityFilter === 'low_stock' ? 'all' : 'low_stock')}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                   availabilityFilter === 'low_stock'
                     ? 'bg-amber-600 text-white shadow-2xs'
@@ -1044,11 +1158,11 @@ export default function AdminDashboard() {
                 }`}
               >
                 <AlertCircle className="w-3.5 h-3.5" />
-                Low Stock (&le; threshold)
+                Low Stock
               </button>
               <button
                 type="button"
-                onClick={() => setAvailabilityFilter('out_of_stock')}
+                onClick={() => setAvailabilityFilter(availabilityFilter === 'out_of_stock' ? 'all' : 'out_of_stock')}
                 className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
                   availabilityFilter === 'out_of_stock'
                     ? 'bg-rose-600 text-white shadow-2xs'
@@ -1077,6 +1191,7 @@ export default function AdminDashboard() {
                   setSearchQuery('');
                   setCategoryFilter('all');
                   setAvailabilityFilter('all');
+                  setStatusFilter('all');
                 }}
                 className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-black transition-colors cursor-pointer"
               >
@@ -1087,15 +1202,22 @@ export default function AdminDashboard() {
             <div className="space-y-5 sm:space-y-6">
               {filteredInventory.map((item) => {
                 const threshold = item.lowStockThreshold ?? 2;
-                const isOutOfStock = item.availableQuantity <= 0;
-                const isLowStock = !isOutOfStock && item.availableQuantity <= threshold;
-                const isInStock = item.availableQuantity > threshold;
-                const issuedCount = item.issuedQuantity ?? Math.max(0, item.totalQuantity - item.availableQuantity);
+                const missingQty = hasMissingQuantity(item);
+                const avail = item.availableQuantity ?? 0;
+                const total = item.totalQuantity ?? 0;
+                const isActive = isComponentActive(item);
+                const isOutOfStock = !missingQty && avail <= 0;
+                const isLowStock = !missingQty && !isOutOfStock && avail <= threshold;
+                const isInStock = !missingQty && avail > threshold;
+                const issuedCount = item.issuedQuantity ?? Math.max(0, total - avail);
+                const verMeta = item.verificationStatus ? VERIFICATION_STATUS_META[item.verificationStatus] : null;
 
                 return (
                   <article
                     key={item.id}
-                    className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200/80 hover:border-slate-300/90 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.07)] transition-all duration-300 overflow-hidden flex flex-col md:flex-row items-stretch group"
+                    className={`bg-white rounded-2xl sm:rounded-3xl border shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.07)] transition-all duration-300 overflow-hidden flex flex-col md:flex-row items-stretch group ${
+                      isActive ? 'border-slate-200/80 hover:border-slate-300/90' : 'border-amber-200/90 bg-amber-50/15'
+                    }`}
                   >
                     {/* LEFT COLUMN: COMPONENT HARDWARE PHOTO SHOWCASE */}
                     <div
@@ -1141,7 +1263,7 @@ export default function AdminDashboard() {
                     {/* RIGHT COLUMN: EDITORIAL SHOWCASE + ADMIN CONTROLS */}
                     <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-7 min-w-0">
                       <div>
-                        {/* 1. TOP SUBTITLE WITH DOT BULLETS + LIVE AVAILABILITY BADGE */}
+                        {/* 1. TOP SUBTITLE WITH DOT BULLETS + LIVE AVAILABILITY / VERIFICATION BADGE */}
                         <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                           <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400 flex-wrap">
                             <span>•</span>
@@ -1154,20 +1276,33 @@ export default function AdminDashboard() {
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-1.5">
-                            {isInStock && (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {verMeta && item.verificationStatus !== 'verified' && (
+                              <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border shadow-2xs ${verMeta.badgeClass}`}>
+                                <AlertCircle className="w-3 h-3" />
+                                {verMeta.label}
+                              </span>
+                            )}
+                            {!isActive && (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs">
+                                Inactive
+                              </span>
+                            )}
+                            {missingQty ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-800 border border-orange-200 shadow-2xs">
+                                Pending Verification
+                              </span>
+                            ) : isInStock ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
                                 In Stock
                               </span>
-                            )}
-                            {isLowStock && (
+                            ) : isLowStock ? (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
                                 <AlertCircle className="w-3 h-3" />
                                 Low Stock
                               </span>
-                            )}
-                            {isOutOfStock && (
+                            ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
                                 <XCircle className="w-3 h-3" />
                                 Unavailable
@@ -1185,19 +1320,24 @@ export default function AdminDashboard() {
                             >
                               {item.name}
                             </h3>
-                            {item.code && (
+                            {(item.code || item.id) && (
                               <span className="font-mono text-xs sm:text-sm font-bold px-2.5 py-0.5 rounded-lg bg-white/90 text-indigo-800 border border-indigo-200/90 shadow-2xs">
-                                {item.code}
+                                {item.code || item.id}
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {/* 3. COMPONENT DESCRIPTION */}
-                        <div className="mt-2.5 text-slate-600 text-xs sm:text-sm leading-relaxed">
+                        {/* 3. COMPONENT DESCRIPTION & VERIFICATION NOTE */}
+                        <div className="mt-2.5 text-slate-600 text-xs sm:text-sm leading-relaxed space-y-1.5">
                           <p>
                             {item.description || 'Hardware resource registered in Vinner Lab inventory.'}
                           </p>
+                          {item.verificationNote && (
+                            <p className="text-[11px] font-medium text-amber-800 bg-amber-50/70 border border-amber-200/80 rounded-lg px-2.5 py-1.5">
+                              Verification: {item.verificationNote}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1206,32 +1346,39 @@ export default function AdminDashboard() {
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                           {/* Stock Status Details */}
                           <div>
-                            {isInStock && (
-                              <div>
-                                <p className="text-sm sm:text-base font-extrabold text-emerald-700 flex items-center gap-1.5">
-                                  <span>In Stock — {item.availableQuantity} units ready for issue</span>
-                                </p>
-                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                  Ready for immediate student checkout and project assignment.
-                                </p>
-                              </div>
-                            )}
-
-                            {isLowStock && (
+                            {missingQty ? (
                               <div>
                                 <p className="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
-                                  <span>Only {item.availableQuantity} units left in stock!</span>
+                                  <span>Quantity Pending Physical Verification</span>
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                                  Kept inactive until confirmed stock count is entered via Edit.
+                                </p>
+                              </div>
+                            ) : isInStock ? (
+                              <div>
+                                <p className="text-sm sm:text-base font-extrabold text-emerald-700 flex items-center gap-1.5">
+                                  <span>In Stock — {avail} units ready for issue</span>
+                                </p>
+                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                                  {item.quantityBreakdown
+                                    ? `Provisional combined count (${item.quantityBreakdown}). Confirm physical total when possible.`
+                                    : 'Ready for immediate student checkout and project assignment.'}
+                                </p>
+                              </div>
+                            ) : isLowStock ? (
+                              <div>
+                                <p className="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
+                                  <span>Only {avail} units left in stock!</span>
                                 </p>
                                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                                   High demand hardware item. Threshold set at {threshold} units.
                                 </p>
                               </div>
-                            )}
-
-                            {isOutOfStock && (
+                            ) : (
                               <div>
                                 <p className="text-sm sm:text-base font-extrabold text-rose-700 flex items-center gap-1.5">
-                                  <span>All {item.totalQuantity} units currently issued</span>
+                                  <span>All {total} units currently issued</span>
                                 </p>
                                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                                   Currently on loan to student teams. Auto-updates when returned.
@@ -1240,7 +1387,7 @@ export default function AdminDashboard() {
                             )}
                           </div>
 
-                          {/* Action Buttons: View Specs + Edit + Issue to Student */}
+                          {/* Action Buttons: View Specs + Edit + Activate/Deactivate + Issue to Student */}
                           <div className="flex items-center gap-2 flex-wrap shrink-0">
                             <button
                               type="button"
@@ -1251,15 +1398,27 @@ export default function AdminDashboard() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => { setEditComponent(item); setShowEditModal(true); }}
+                              onClick={() => handleOpenEditModal(item)}
                               className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
                             >
                               Edit
                             </button>
                             <button
                               type="button"
+                              onClick={() => handleToggleComponentActive(item)}
+                              className={`px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer shadow-2xs ${
+                                isActive
+                                  ? 'border-slate-200 bg-white hover:bg-slate-50 text-slate-600'
+                                  : 'border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800'
+                              }`}
+                            >
+                              {isActive ? 'Deactivate' : 'Confirm & Activate'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={!isActive || missingQty || avail <= 0}
                               onClick={() => { setCheckoutData({ component: item, regNumber: '', quantity: 1, days: 7 }); setShowCheckoutModal(true); }}
-                              className="py-2 px-4 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                              className="py-2 px-4 rounded-xl bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                             >
                               Issue to Student
                             </button>
@@ -1268,9 +1427,12 @@ export default function AdminDashboard() {
 
                         {/* Stock Metric Pills */}
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
-                          <span>Available: <strong className="text-slate-900 font-bold">{item.availableQuantity}</strong> units</span>
+                          <span>Available: <strong className="text-slate-900 font-bold">{missingQty ? 'Pending Verification' : `${avail} units`}</strong></span>
                           <span>Issued: <strong className="text-slate-700 font-semibold">{issuedCount}</strong></span>
-                          <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{item.totalQuantity}</strong> units</span>
+                          <span>
+                            Total Lab Stock: <strong className="text-slate-700 font-semibold">{missingQty ? 'Pending Verification' : `${total} units`}</strong>
+                            {item.quantityBreakdown ? ` (${item.quantityBreakdown})` : ''}
+                          </span>
                           <span>Threshold: <strong className="text-slate-700 font-semibold">{threshold}</strong></span>
                         </div>
                       </div>
@@ -2077,7 +2239,7 @@ export default function AdminDashboard() {
                             const comp = inventory.find(c => c.id === it.componentId);
                             const approved = it.approvedQuantity ?? it.requestedQuantity;
                             const issued = it.issuedQuantity || 0;
-                            const available = comp ? comp.availableQuantity : 0;
+                            const available = comp ? (comp.availableQuantity ?? 0) : 0;
 
                             return (
                               <div key={it.componentId} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -2326,10 +2488,10 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* MODAL 1: ADD COMPONENT */}
+      {/* MODAL 1: ADD COMPONENT (C057+ onwards) */}
       {showAddModal && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-150">
             <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
               <h3 className="text-base sm:text-lg font-extrabold text-slate-900">Add Lab Component</h3>
               <button onClick={() => setShowAddModal(false)} className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer">
@@ -2344,43 +2506,57 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
-                    <span>Component Code</span>
-                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">Auto</span>
+                    <span>Component ID</span>
+                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">Auto C057+</span>
                   </label>
                   <input 
                     required 
                     type="text" 
-                    placeholder="e.g. IIC-C1" 
+                    placeholder="e.g. C057" 
                     value={newComponent.code} 
                     onChange={e => setNewComponent({...newComponent, code: e.target.value.toUpperCase()})} 
                     className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/30 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600" 
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Format: IIC-C1 (C = Component)</p>
+                  <p className="text-[10px] text-slate-400 mt-1">C001–C010 reserved • New components increment from C057</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Category</label>
                   <input required type="text" placeholder="Microcontrollers, Sensors" value={newComponent.category} onChange={e => setNewComponent({...newComponent, category: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Initial Units</label>
                   <input required type="number" min="1" value={newComponent.quantity} onChange={e => setNewComponent({...newComponent, quantity: Number(e.target.value)})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Low Stock Threshold</label>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Low Threshold</label>
                   <input required type="number" min="0" value={newComponent.threshold} onChange={e => setNewComponent({...newComponent, threshold: Number(e.target.value)})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Rack / Location</label>
+                  <input type="text" placeholder="Rack-MIC" value={newComponent.storageLocation} onChange={e => setNewComponent({...newComponent, storageLocation: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Description & Specifications</label>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Description</label>
                 <textarea rows={2} value={newComponent.description} onChange={e => setNewComponent({...newComponent, description: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Technical Specifications (Key: Value per line)</label>
+                <textarea
+                  rows={3}
+                  placeholder={"Microcontroller: ESP32-S3\nOperating voltage: 3.3V\nInterface: USB-C, Wi-Fi, BLE"}
+                  value={newComponent.specificationsText}
+                  onChange={e => setNewComponent({...newComponent, specificationsText: e.target.value})}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black"
+                />
               </div>
               <ImageUploadField
                 value={newComponent.imageUrl}
                 onChange={(url) => setNewComponent(prev => ({ ...prev, imageUrl: url }))}
                 label="Component Photo"
-                helperText="Upload hardware photo or paste image link. Displays on Explore & catalog."
+                helperText="Upload hardware photo or paste image link (e.g. /components/C057.jpg)."
               />
               <div className="pt-2 flex justify-end gap-2 shrink-0">
                 <button type="button" onClick={() => setShowAddModal(false)} className="flex-1 sm:flex-initial px-4 py-2.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
@@ -2394,9 +2570,9 @@ export default function AdminDashboard() {
       {/* MODAL 2: EDIT COMPONENT */}
       {showEditModal && editComponent && (
         <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-3xl shadow-xl w-full max-w-md max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-lg max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-150">
             <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
-              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">Edit Component</h3>
+              <h3 className="text-base sm:text-lg font-extrabold text-slate-900">Edit Component ({editComponent.code || editComponent.id})</h3>
               <button onClick={() => setShowEditModal(false)} className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
@@ -2406,62 +2582,140 @@ export default function AdminDashboard() {
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Name</label>
                 <input required type="text" value={editComponent.name} onChange={e => setEditComponent({...editComponent, name: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Component Code</label>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Component ID</label>
                   <input 
                     type="text" 
-                    placeholder="e.g. IIC-C1" 
+                    placeholder="e.g. C011" 
                     value={editComponent.code || ''} 
                     onChange={e => setEditComponent({...editComponent, code: e.target.value.toUpperCase()})} 
                     className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/30 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600" 
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">Official Code: IIC-C1 (C = Component)</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Category</label>
                   <input required type="text" value={editComponent.category} onChange={e => setEditComponent({...editComponent, category: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Total Quantity</label>
-                  <input 
-                    required 
-                    type="number" 
-                    min="1" 
-                    value={editComponent.totalQuantity} 
-                    onChange={e => {
-                      const newTot = Math.max(1, Number(e.target.value));
-                      setEditComponent({
-                        ...editComponent, 
-                        totalQuantity: newTot,
-                        availableQuantity: Math.min(newTot, editComponent.availableQuantity)
-                      });
-                    }} 
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" 
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Available Stock (In Lab)</label>
-                  <input 
-                    required 
-                    type="number" 
-                    min="0" 
-                    max={editComponent.totalQuantity} 
-                    value={Math.min(editComponent.totalQuantity, editComponent.availableQuantity ?? editComponent.totalQuantity)} 
-                    onChange={e => {
-                      const val = Number(e.target.value);
-                      setEditComponent({
-                        ...editComponent, 
-                        availableQuantity: Math.min(editComponent.totalQuantity, Math.max(0, val))
-                      });
-                    }} 
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" 
-                  />
-                  <span className="text-[10px] text-slate-400 mt-0.5 block">Cannot exceed Total ({editComponent.totalQuantity})</span>
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Rack / Location</label>
+                  <input type="text" value={editComponent.storageLocation || ''} onChange={e => setEditComponent({...editComponent, storageLocation: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
               </div>
+
+              {/* Verification & Activation Controls */}
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Verification &amp; Visibility</label>
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editComponent.active !== false && editComponent.verificationStatus !== 'quantity_missing' && editComponent.totalQuantity !== null}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        if (checked && (editComponent.totalQuantity === null || editComponent.verificationStatus === 'quantity_missing')) {
+                          setEditComponent({
+                            ...editComponent,
+                            totalQuantity: 1,
+                            availableQuantity: 1,
+                            verificationStatus: 'verified',
+                            active: true
+                          });
+                        } else {
+                          setEditComponent({
+                            ...editComponent,
+                            active: checked,
+                            verificationStatus: checked ? 'verified' : (editComponent.verificationStatus || 'pending_confirmation')
+                          });
+                        }
+                      }}
+                      className="rounded border-slate-300"
+                    />
+                    <span>Active in Student Catalog</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Verification Status</label>
+                    <select
+                      value={editComponent.verificationStatus || 'verified'}
+                      onChange={e => {
+                        const status = e.target.value as ComponentVerificationStatus;
+                        setEditComponent({
+                          ...editComponent,
+                          verificationStatus: status,
+                          totalQuantity: status === 'quantity_missing' ? null : (editComponent.totalQuantity ?? 1),
+                          availableQuantity: status === 'quantity_missing' ? null : (editComponent.availableQuantity ?? editComponent.totalQuantity ?? 1),
+                          active: status === 'quantity_missing' || status === 'crossed_out' || status === 'pending_confirmation' ? false : editComponent.active
+                        });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800"
+                    >
+                      <option value="verified">Verified</option>
+                      <option value="provisional_sum">Provisional Sum (Confirm Total)</option>
+                      <option value="crossed_out">Crossed Out (Inactive)</option>
+                      <option value="quantity_missing">Quantity Missing</option>
+                      <option value="pending_confirmation">Pending Confirmation</option>
+                      <option value="needs_spec_verification">Needs Spec Verification</option>
+                      <option value="needs_unit_verification">Needs Unit/Pack Verification</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Verification Note</label>
+                    <input
+                      type="text"
+                      placeholder="Optional note..."
+                      value={editComponent.verificationNote || ''}
+                      onChange={e => setEditComponent({...editComponent, verificationNote: e.target.value})}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {editComponent.verificationStatus !== 'quantity_missing' && editComponent.totalQuantity !== null && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Total Quantity</label>
+                    <input 
+                      required 
+                      type="number" 
+                      min="1" 
+                      value={editComponent.totalQuantity} 
+                      onChange={e => {
+                        const newTot = Math.max(1, Number(e.target.value));
+                        setEditComponent({
+                          ...editComponent, 
+                          totalQuantity: newTot,
+                          availableQuantity: Math.min(newTot, editComponent.availableQuantity ?? newTot)
+                        });
+                      }} 
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" 
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Available Stock (In Lab)</label>
+                    <input 
+                      required 
+                      type="number" 
+                      min="0" 
+                      max={editComponent.totalQuantity} 
+                      value={Math.min(editComponent.totalQuantity, editComponent.availableQuantity ?? editComponent.totalQuantity)} 
+                      onChange={e => {
+                        const val = Number(e.target.value);
+                        setEditComponent({
+                          ...editComponent, 
+                          availableQuantity: Math.min(editComponent.totalQuantity ?? 0, Math.max(0, val))
+                        });
+                      }} 
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" 
+                    />
+                    <span className="text-[10px] text-slate-400 mt-0.5 block">Cannot exceed Total ({editComponent.totalQuantity})</span>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Low Stock Threshold</label>
                 <input required type="number" min="0" value={editComponent.lowStockThreshold} onChange={e => setEditComponent({...editComponent, lowStockThreshold: Number(e.target.value)})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
@@ -2469,6 +2723,15 @@ export default function AdminDashboard() {
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Description</label>
                 <textarea rows={2} value={editComponent.description} onChange={e => setEditComponent({...editComponent, description: e.target.value})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Technical Specifications (Key: Value per line)</label>
+                <textarea
+                  rows={4}
+                  value={editSpecsText}
+                  onChange={e => setEditSpecsText(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-mono text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black"
+                />
               </div>
               <ImageUploadField
                 value={editComponent.imageUrl}
@@ -2506,7 +2769,7 @@ export default function AdminDashboard() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Quantity</label>
-                  <input required type="number" min="1" max={checkoutData.component.availableQuantity} value={checkoutData.quantity} onChange={e => setCheckoutData({...checkoutData, quantity: Number(e.target.value)})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
+                  <input required type="number" min="1" max={checkoutData.component.availableQuantity ?? 0} value={checkoutData.quantity} onChange={e => setCheckoutData({...checkoutData, quantity: Number(e.target.value)})} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-black" />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Loan Duration (Days)</label>
@@ -2514,7 +2777,7 @@ export default function AdminDashboard() {
                 </div>
               </div>
               <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/60 text-xs text-slate-500">
-                Available stock for loan: <strong className="text-slate-900">{checkoutData.component.availableQuantity} units</strong>
+                Available stock for loan: <strong className="text-slate-900">{checkoutData.component.availableQuantity ?? 0} units</strong>
               </div>
               <div className="pt-2 flex justify-end gap-2 shrink-0">
                 <button type="button" onClick={() => setShowCheckoutModal(false)} className="flex-1 sm:flex-initial px-4 py-2.5 rounded-full border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer">Cancel</button>
@@ -2644,144 +2907,40 @@ export default function AdminDashboard() {
       />
 
       {/* MODAL: FULL RESOLUTION PREVIEW & SPECS */}
-      {previewComponent && (
-        <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
-          onClick={() => setPreviewComponent(null)}
-        >
-          <div
-            className="bg-white rounded-3xl max-w-2xl w-full max-h-[92dvh] overflow-hidden flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shadow-2xs">
-                  {getComponentIcon(previewComponent.category)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-serif text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">{previewComponent.name}</h3>
-                    {previewComponent.code && (
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {previewComponent.code}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-medium tracking-wide">
-                    Category: {previewComponent.category}
-                    {previewComponent.storageLocation ? ` • ${previewComponent.storageLocation}` : ''}
-                  </p>
-                </div>
-              </div>
+      <ComponentSpecsModal
+        component={previewComponent}
+        onClose={() => setPreviewComponent(null)}
+        footerActions={
+          previewComponent ? (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setPreviewComponent(null)}
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                onClick={() => {
+                  const comp = previewComponent;
+                  setPreviewComponent(null);
+                  handleOpenEditModal(comp);
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                Edit Component
               </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
-              {/* Photo Large Container */}
-              <div className="w-full h-64 sm:h-80 bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden flex items-center justify-center p-4 relative shadow-inner">
-                {previewComponent.imageUrl ? (
-                  <img
-                    src={previewComponent.imageUrl}
-                    alt={previewComponent.name}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
-                    <Package className="w-16 h-16 stroke-1" />
-                    <span className="text-xs font-semibold">No high-res photo uploaded</span>
-                  </div>
-                )}
-                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs text-xs font-bold text-slate-800 shadow-xs border border-slate-200">
-                  {previewComponent.availableQuantity > 0
-                    ? `🟢 ${previewComponent.availableQuantity} Units Available`
-                    : '🔴 Out of Stock'}
-                </div>
-              </div>
-
-              {/* Description & Technical Specs */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Description &amp; Specifications
-                </h4>
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                  {previewComponent.description || 'Hardware resource registered in Vinner Lab inventory.'}
-                </div>
-              </div>
-
-              {/* Availability Breakdown */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Current Lab Stock Status
-                </h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
-                    <p className="text-xs text-emerald-700 font-semibold">Available Stock</p>
-                    <p className="text-2xl font-extrabold text-emerald-800 mt-1">{previewComponent.availableQuantity}</p>
-                    <p className="text-[10px] text-emerald-600 mt-0.5">Units in lab</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
-                    <p className="text-xs text-amber-700 font-semibold">Currently Issued</p>
-                    <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                      {previewComponent.issuedQuantity ?? Math.max(0, previewComponent.totalQuantity - previewComponent.availableQuantity)}
-                    </p>
-                    <p className="text-[10px] text-amber-600 mt-0.5">Units on loan</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                    <p className="text-xs text-slate-600 font-semibold">Total Inventory</p>
-                    <p className="text-2xl font-extrabold text-slate-900 mt-1">{previewComponent.totalQuantity}</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Threshold: {previewComponent.lowStockThreshold ?? 2}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Modal Footer with Admin Controls */}
-            <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => setPreviewComponent(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                disabled={!isComponentActive(previewComponent) || hasMissingQuantity(previewComponent) || (previewComponent.availableQuantity ?? 0) <= 0}
+                onClick={() => {
+                  const comp = previewComponent;
+                  setPreviewComponent(null);
+                  setCheckoutData({ component: comp, regNumber: '', quantity: 1, days: 7 });
+                  setShowCheckoutModal(true);
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold cursor-pointer shadow-xs"
               >
-                Close View
+                Issue to Student
               </button>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const comp = previewComponent;
-                    setPreviewComponent(null);
-                    setEditComponent(comp);
-                    setShowEditModal(true);
-                  }}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  Edit Component
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const comp = previewComponent;
-                    setPreviewComponent(null);
-                    setCheckoutData({ component: comp, regNumber: '', quantity: 1, days: 7 });
-                    setShowCheckoutModal(true);
-                  }}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-semibold cursor-pointer shadow-xs"
-                >
-                  Issue to Student
-                </button>
-              </div>
             </div>
-          </div>
-        </div>
-      )}
+          ) : undefined
+        }
+      />
     </div>
   );
 }

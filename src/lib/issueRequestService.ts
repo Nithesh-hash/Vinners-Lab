@@ -100,10 +100,19 @@ export async function submitIssueRequest(params: {
     throw new Error('At least one component must be selected for the issue request.');
   }
 
-  // Validate quantities
+  // Validate quantities and active status
   for (const it of items) {
-    if (it.requestedQuantity < 1) {
+    if (it.component.active === false) {
+      throw new Error(`"${it.component.name}" is inactive or pending verification and cannot be requested yet.`);
+    }
+    if (it.component.availableQuantity === null || it.component.availableQuantity === undefined) {
+      throw new Error(`Quantity for "${it.component.name}" is pending verification.`);
+    }
+    if (!Number.isInteger(it.requestedQuantity) || it.requestedQuantity < 1) {
       throw new Error(`Quantity for "${it.component.name}" must be at least 1.`);
+    }
+    if (it.requestedQuantity > it.component.availableQuantity) {
+      throw new Error(`Requested quantity (${it.requestedQuantity}) exceeds available stock (${it.component.availableQuantity}) for "${it.component.name}".`);
     }
   }
 
@@ -393,8 +402,12 @@ export async function checkoutIssueRequestAtCounter(params: {
       throw new Error(`Component with ID ${it.componentId} not found in inventory.`);
     }
     const compData = compSnap.data() as Component;
-    if (compData.availableQuantity < it.quantityToIssue) {
-      throw new Error(`Insufficient stock for "${compData.name}". Available: ${compData.availableQuantity}, requested to issue: ${it.quantityToIssue}.`);
+    if (compData.active === false) {
+      throw new Error(`"${compData.name}" is currently inactive/unverified.`);
+    }
+    const avail = compData.availableQuantity;
+    if (avail === null || avail === undefined || avail < it.quantityToIssue) {
+      throw new Error(`Insufficient stock for "${compData.name}". Available: ${avail ?? 'Pending Verification'}, requested to issue: ${it.quantityToIssue}.`);
     }
   }
 
@@ -463,9 +476,11 @@ export async function checkoutIssueRequestAtCounter(params: {
     batch.set(txRef, cleanForFirestore(txData));
 
     // Deduct availableQuantity and increment issuedQuantity in inventory
+    const curAvail = Math.max(0, Number(compData.availableQuantity) || 0);
+    const curIssued = Math.max(0, Number(compData.issuedQuantity) || 0);
     batch.update(compRef, cleanForFirestore({
-      availableQuantity: compData.availableQuantity - it.quantityToIssue,
-      issuedQuantity: compData.issuedQuantity + it.quantityToIssue,
+      availableQuantity: Math.max(0, curAvail - it.quantityToIssue),
+      issuedQuantity: curIssued + it.quantityToIssue,
       updatedAt: Timestamp.now()
     }));
 

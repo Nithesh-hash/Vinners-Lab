@@ -31,13 +31,14 @@ import {
   Maximize2,
   RotateCcw,
   XCircle,
-  Zap,
-  ShieldCheck
+  Zap
 } from 'lucide-react';
 import ReturnQRModal from '@/components/ReturnQRModal';
 import RequestQRModal from '@/components/RequestQRModal';
 import IssueInvoiceModal from '@/components/IssueInvoiceModal';
 import NotificationsModal from '@/components/NotificationsModal';
+import ComponentSpecsModal from '@/components/ComponentSpecsModal';
+import { isComponentActive, hasMissingQuantity } from '@/data/masterInventory';
 import { getDueDateStatus, checkAndAutoSendDueDateNotifications, getNextStudentCode, getAcademicYear } from '@/lib/projectCodeService';
 import { submitIssueRequest } from '@/lib/issueRequestService';
 import { useSEO } from '@/hooks/useSEO';
@@ -254,20 +255,28 @@ export default function StudentDashboard() {
       }
     }
 
-    // 3. Fetch Lab Inventory
+    // 3. Fetch Lab Inventory (active components only; unconfirmed/crossed-out stay hidden until admin confirms)
     const invQuery = query(collection(db, 'inventory'), where('isArchived', '==', false));
     const unsubInv = onSnapshot(invQuery, (snapshot) => {
-      const invData = snapshot.docs.map(doc => {
-        const data = doc.data() as Component;
-        const total = Math.max(0, Number(data.totalQuantity) || 0);
-        const safeAvailable = Math.max(0, Math.min(total, Number(data.availableQuantity) || 0));
-        return {
-          ...data,
-          id: doc.id,
-          totalQuantity: total,
-          availableQuantity: safeAvailable
-        } as Component;
-      });
+      const invData = snapshot.docs
+        .map(doc => {
+          const data = doc.data() as Component;
+          const total =
+            data.totalQuantity === null || data.totalQuantity === undefined
+              ? null
+              : Math.max(0, Number(data.totalQuantity) || 0);
+          const safeAvailable =
+            total === null || data.availableQuantity === null || data.availableQuantity === undefined
+              ? null
+              : Math.max(0, Math.min(total, Number(data.availableQuantity) || 0));
+          return {
+            ...data,
+            id: doc.id,
+            totalQuantity: total,
+            availableQuantity: safeAvailable
+          } as Component;
+        })
+        .filter(item => isComponentActive(item) && !hasMissingQuantity(item));
       setInventory(invData);
     });
 
@@ -383,7 +392,7 @@ export default function StudentDashboard() {
 
   const renderBatchActionControls = (item: Component, inModal = false) => {
     const isSelected = !!selectedBatch[item.id];
-    const maxAvailable = item.availableQuantity;
+    const maxAvailable = item.availableQuantity ?? 0;
     const isAvailable = maxAvailable > 0;
     const maxSelectable = Math.min(maxAvailable, 10);
     const chosenQty = isSelected
@@ -457,12 +466,14 @@ export default function StudentDashboard() {
   };
 
   const handleAddToBatch = (component: Component) => {
+    const avail = component.availableQuantity ?? 0;
+    if (avail <= 0) return;
     const qty = cardQtySelections[component.id] || (selectedBatch[component.id]?.quantity) || 1;
     setSelectedBatch(prev => ({
       ...prev,
       [component.id]: {
         component,
-        quantity: Math.min(qty, component.availableQuantity)
+        quantity: Math.min(qty, avail)
       }
     }));
   };
@@ -488,7 +499,7 @@ export default function StudentDashboard() {
         ...prev,
         [componentId]: {
           ...cur,
-          quantity: Math.min(qty, cur.component.availableQuantity)
+          quantity: Math.min(qty, cur.component.availableQuantity ?? 0)
         }
       };
     });
@@ -570,8 +581,8 @@ export default function StudentDashboard() {
   }, [inventory]);
 
   const inventoryStats = useMemo(() => {
-    const inStockCount = inventory.filter(c => c.availableQuantity > 0).length;
-    const outOfStockCount = inventory.filter(c => c.availableQuantity <= 0).length;
+    const inStockCount = inventory.filter(c => (c.availableQuantity ?? 0) > 0).length;
+    const outOfStockCount = inventory.filter(c => (c.availableQuantity ?? 0) <= 0).length;
     return { inStockCount, outOfStockCount };
   }, [inventory]);
 
@@ -583,6 +594,7 @@ export default function StudentDashboard() {
         (item.category || '').toLowerCase().includes(q) ||
         (item.code || '').toLowerCase().includes(q) ||
         (item.description || '').toLowerCase().includes(q) ||
+        Object.values(item.specifications || {}).some(v => v.toLowerCase().includes(q)) ||
         item.id.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
@@ -594,17 +606,18 @@ export default function StudentDashboard() {
       }
 
       const threshold = item.lowStockThreshold ?? 2;
-      if (availabilityFilter === 'in_stock' && item.availableQuantity <= 0) return false;
-      if (availabilityFilter === 'low_stock' && (item.availableQuantity <= 0 || item.availableQuantity > threshold)) return false;
-      if (availabilityFilter === 'out_of_stock' && item.availableQuantity > 0) return false;
+      const avail = item.availableQuantity ?? 0;
+      if (availabilityFilter === 'in_stock' && avail <= 0) return false;
+      if (availabilityFilter === 'low_stock' && (avail <= 0 || avail > threshold)) return false;
+      if (availabilityFilter === 'out_of_stock' && avail > 0) return false;
 
       return true;
     });
 
     result.sort((a, b) => {
       if (sortBy === 'name') return a.name.localeCompare(b.name);
-      if (sortBy === 'available_desc') return b.availableQuantity - a.availableQuantity;
-      if (sortBy === 'low_stock') return a.availableQuantity - b.availableQuantity;
+      if (sortBy === 'available_desc') return (b.availableQuantity ?? 0) - (a.availableQuantity ?? 0);
+      if (sortBy === 'low_stock') return (a.availableQuantity ?? 0) - (b.availableQuantity ?? 0);
       return 0;
     });
 
@@ -989,10 +1002,12 @@ export default function StudentDashboard() {
                 {filteredInventory.map((item) => {
                   const isSelected = !!selectedBatch[item.id];
                   const threshold = item.lowStockThreshold ?? 2;
-                  const isOutOfStock = item.availableQuantity <= 0;
-                  const isLowStock = !isOutOfStock && item.availableQuantity <= threshold;
-                  const isInStock = item.availableQuantity > threshold;
-                  const issuedCount = item.issuedQuantity ?? Math.max(0, item.totalQuantity - item.availableQuantity);
+                  const avail = item.availableQuantity ?? 0;
+                  const total = item.totalQuantity ?? 0;
+                  const isOutOfStock = avail <= 0;
+                  const isLowStock = !isOutOfStock && avail <= threshold;
+                  const isInStock = avail > threshold;
+                  const issuedCount = item.issuedQuantity ?? Math.max(0, total - avail);
 
                   return (
                     <article
@@ -1166,9 +1181,12 @@ export default function StudentDashboard() {
 
                           {/* Stock Metric Pills */}
                           <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
-                            <span>Available: <strong className="text-slate-900 font-bold">{item.availableQuantity}</strong> units</span>
+                            <span>Available: <strong className="text-slate-900 font-bold">{avail}</strong> units</span>
                             <span>Issued: <strong className="text-slate-700 font-semibold">{issuedCount}</strong></span>
-                            <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{item.totalQuantity}</strong> units</span>
+                            <span>
+                              Total Lab Stock: <strong className="text-slate-700 font-semibold">{total}</strong> units
+                              {item.quantityBreakdown ? ` (${item.quantityBreakdown})` : ''}
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -2038,7 +2056,7 @@ export default function StudentDashboard() {
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-slate-400">Available: {component.availableQuantity}</span>
+                        <span className="text-[11px] text-slate-400">Available: {component.availableQuantity ?? 0}</span>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -2047,7 +2065,7 @@ export default function StudentDashboard() {
                           onChange={(e) => handleUpdateBatchQty(component.id, parseInt(e.target.value, 10))}
                           className="bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 font-bold text-slate-800 text-xs"
                         >
-                          {Array.from({ length: Math.min(component.availableQuantity, 10) }, (_, i) => i + 1).map(num => (
+                          {Array.from({ length: Math.min(component.availableQuantity ?? 0, 10) }, (_, i) => i + 1).map(num => (
                             <option key={num} value={num}>{num} units</option>
                           ))}
                         </select>
@@ -2382,130 +2400,12 @@ export default function StudentDashboard() {
       )}
 
       {/* MODAL: FULL RESOLUTION PREVIEW & SPECS */}
-      {previewComponent && (
-        <div
-          className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
-          onClick={() => setPreviewComponent(null)}
-        >
-          <div
-            className="bg-white rounded-3xl max-w-2xl w-full max-h-[92dvh] overflow-hidden flex flex-col shadow-2xl border border-slate-200 animate-in zoom-in-95 duration-200"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="p-4 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-700 shadow-2xs">
-                  {getComponentIcon(previewComponent.category)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-serif text-lg sm:text-2xl font-bold text-slate-900 tracking-tight">{previewComponent.name}</h3>
-                    {previewComponent.code && (
-                      <span className="font-mono text-xs font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
-                        {previewComponent.code}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-slate-500 font-medium tracking-wide">
-                    Category: {previewComponent.category}
-                    {previewComponent.storageLocation ? ` • ${previewComponent.storageLocation}` : ''}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPreviewComponent(null)}
-                className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
-              {/* Photo Large Container */}
-              <div className="w-full h-64 sm:h-80 bg-slate-50 border border-slate-200/80 rounded-2xl overflow-hidden flex items-center justify-center p-4 relative shadow-inner">
-                {previewComponent.imageUrl ? (
-                  <img
-                    src={previewComponent.imageUrl}
-                    alt={previewComponent.name}
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="flex flex-col items-center justify-center text-slate-400 space-y-2">
-                    <Package className="w-16 h-16 stroke-1" />
-                    <span className="text-xs font-semibold">No high-res photo uploaded</span>
-                  </div>
-                )}
-                <div className="absolute top-3 right-3 px-3 py-1 rounded-full bg-white/90 backdrop-blur-xs text-xs font-bold text-slate-800 shadow-xs border border-slate-200">
-                  {previewComponent.availableQuantity > 0
-                    ? `🟢 ${previewComponent.availableQuantity} Units Available`
-                    : '🔴 Out of Stock'}
-                </div>
-              </div>
-
-              {/* Description & Technical Specs */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Description &amp; Specifications
-                </h4>
-                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 text-slate-700 text-sm leading-relaxed whitespace-pre-wrap">
-                  {previewComponent.description || 'Standard laboratory hardware module.'}
-                </div>
-              </div>
-
-              {/* Availability Breakdown */}
-              <div className="space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Current Lab Stock Status
-                </h4>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-center">
-                    <p className="text-xs text-emerald-700 font-semibold">Available Stock</p>
-                    <p className="text-2xl font-extrabold text-emerald-800 mt-1">{previewComponent.availableQuantity}</p>
-                    <p className="text-[10px] text-emerald-600 mt-0.5">Units in lab</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-center">
-                    <p className="text-xs text-amber-700 font-semibold">Currently Issued</p>
-                    <p className="text-2xl font-extrabold text-amber-800 mt-1">
-                      {previewComponent.issuedQuantity ?? Math.max(0, previewComponent.totalQuantity - previewComponent.availableQuantity)}
-                    </p>
-                    <p className="text-[10px] text-amber-600 mt-0.5">Units on loan</p>
-                  </div>
-                  <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-center">
-                    <p className="text-xs text-slate-600 font-semibold">Total Inventory</p>
-                    <p className="text-2xl font-extrabold text-slate-900 mt-1">{previewComponent.totalQuantity}</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">Lab capacity</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Issuance Instructions */}
-              <div className="p-4 rounded-2xl bg-brand-50/60 border border-brand-200/80 text-xs text-brand-900 space-y-1">
-                <p className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-brand-600" />
-                  How to borrow this component at Vinner Lab
-                </p>
-                <p className="text-brand-800/80 leading-relaxed">
-                  Select your required quantity below to add it to your issue request batch, then submit under your personal account or an SSV / FSV Project Code.
-                </p>
-              </div>
-            </div>
-
-            {/* Modal Footer with Request Issue Controls */}
-            <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => setPreviewComponent(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
-              >
-                Close View
-              </button>
-              {renderBatchActionControls(previewComponent, true)}
-            </div>
-          </div>
-        </div>
-      )}
+      <ComponentSpecsModal
+        component={previewComponent}
+        onClose={() => setPreviewComponent(null)}
+        borrowTip="Select your required quantity below to add it to your issue request batch, then submit under your personal account or an SSV / FSV Project Code."
+        footerActions={previewComponent ? renderBatchActionControls(previewComponent, true) : undefined}
+      />
 
       {/* Return QR Modal */}
       <ReturnQRModal

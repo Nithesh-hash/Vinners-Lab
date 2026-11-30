@@ -261,21 +261,24 @@ export default function ReturnLoan() {
 
         // Inventory Stock Updates (only for real inventory items)
         if (isRealComp && currentComp && compRef) {
-          const newIssuedQty = Math.max(0, currentComp.issuedQuantity - returnQty);
+          const curTotal = Math.max(0, Number(currentComp.totalQuantity) || 0);
+          const curAvail = Math.max(0, Number(currentComp.availableQuantity) || 0);
+          const curIssued = Math.max(0, Number(currentComp.issuedQuantity) || 0);
+          const newIssuedQty = Math.max(0, curIssued - returnQty);
           let updatedDamaged = currentComp.damagedQuantity || 0;
-          let updatedAvailable = currentComp.availableQuantity;
+          let updatedAvailable = curAvail;
 
           if (condition === 'Good') {
             // Usable items re-enter available stock
-            updatedAvailable = currentComp.availableQuantity + returnQty;
+            updatedAvailable = curAvail + returnQty;
           } else {
             // Damaged or Incomplete items are segregated and NOT made available
             updatedDamaged = (currentComp.damagedQuantity || 0) + returnQty;
           }
 
           // Strict Invariant: Available stock can never exceed totalQuantity or total - issued - damaged
-          const maxAllowedStock = Math.max(0, currentComp.totalQuantity - newIssuedQty - updatedDamaged);
-          updatedAvailable = Math.max(0, Math.min(maxAllowedStock, Math.min(currentComp.totalQuantity, updatedAvailable)));
+          const maxAllowedStock = Math.max(0, curTotal - newIssuedQty - updatedDamaged);
+          updatedAvailable = Math.max(0, Math.min(maxAllowedStock, Math.min(curTotal, updatedAvailable)));
 
           newAvailableStock = updatedAvailable;
 

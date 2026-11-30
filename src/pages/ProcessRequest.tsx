@@ -168,8 +168,9 @@ export default function ProcessRequest() {
     // Verify stock
     for (const it of listToIssue) {
       const comp = inventoryMap.get(it.componentId);
-      if (comp && comp.availableQuantity < it.quantityToIssue) {
-        alert(`Insufficient stock for "${comp.name}". Only ${comp.availableQuantity} unit(s) available in inventory.`);
+      const avail = comp?.availableQuantity ?? 0;
+      if (comp && (comp.active === false || comp.availableQuantity == null || avail < it.quantityToIssue)) {
+        alert(`Insufficient stock for "${comp.name}". Only ${comp.availableQuantity ?? 'Pending Verification'} unit(s) available in inventory.`);
         return;
       }
     }
@@ -445,7 +446,7 @@ export default function ProcessRequest() {
                   quantityToIssue: outstandingQty,
                   isSelected: outstandingQty > 0
                 };
-                const availableInStock = comp ? comp.availableQuantity : 0;
+                const availableInStock = comp ? (comp.availableQuantity ?? 0) : 0;
                 const isOutOfStock = availableInStock <= 0;
 
                 return (

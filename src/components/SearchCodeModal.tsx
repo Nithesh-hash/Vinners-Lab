@@ -16,6 +16,7 @@ import { doc, getDoc, collection, getDocs, query, orderBy, limit, onSnapshot } f
 import { db } from '@/lib/firebase';
 import type { ProjectCode, Component, ProjectFaculty } from '@/types';
 import { issueMultipleComponentsUnderProjectCode, getDueDateStatus } from '@/lib/projectCodeService';
+import { isComponentActive } from '@/data/masterInventory';
 import { useAuth } from '@/contexts/AuthContext';
 
 // Due date by default is 2 months from today (editable)
@@ -241,8 +242,9 @@ export default function SearchCodeModal({
 
     for (const [compId, totalQty] of requestedQuantities.entries()) {
       const comp = inventory.find(i => i.id === compId);
-      if (comp && comp.availableQuantity < totalQty) {
-        setIssueError(`Insufficient stock for "${comp.name}". Requested ${totalQty}, but only ${comp.availableQuantity} unit(s) available.`);
+      const avail = comp?.availableQuantity ?? 0;
+      if (comp && (comp.active === false || comp.availableQuantity == null || avail < totalQty)) {
+        setIssueError(`Insufficient stock for "${comp.name}". Requested ${totalQty}, available: ${comp.availableQuantity ?? 'Pending Verification'}.`);
         return;
       }
     }
@@ -663,15 +665,18 @@ export default function SearchCodeModal({
                               className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-black"
                             >
                               <option value="">-- Choose hardware component --</option>
-                              {inventory.map(comp => (
+                              {inventory.filter(isComponentActive).map(comp => {
+                                const avail = comp.availableQuantity ?? 0;
+                                return (
                                 <option 
                                   key={comp.id} 
                                   value={comp.id}
-                                  disabled={comp.availableQuantity <= 0}
+                                  disabled={comp.availableQuantity == null || avail <= 0}
                                 >
-                                  {comp.name} ({comp.availableQuantity} available) - {comp.category}
+                                  {comp.code ? `[${comp.code}] ` : ''}{comp.name} ({comp.availableQuantity == null ? 'Pending Verification' : `${avail} available`}) - {comp.category}
                                 </option>
-                              ))}
+                                );
+                              })}
                               <option value="__OTHER__">✨ Others (Type manually)</option>
                             </select>
 
@@ -702,7 +707,7 @@ export default function SearchCodeModal({
                               <input
                                 type="number"
                                 min="1"
-                                max={selectedComp ? selectedComp.availableQuantity : 99}
+                                max={selectedComp ? (selectedComp.availableQuantity ?? 0) : 99}
                                 required
                                 value={item.quantity}
                                 onChange={e => updateIssueItemRow(index, { quantity: Math.max(1, Number(e.target.value)) })}
@@ -710,7 +715,7 @@ export default function SearchCodeModal({
                               />
                               {selectedComp && (
                                 <span className="text-[10px] text-slate-500 whitespace-nowrap">
-                                  / {selectedComp.availableQuantity} max
+                                  / {selectedComp.availableQuantity ?? 0} max
                                 </span>
                               )}
                             </div>

@@ -1,16 +1,34 @@
+export type ComponentVerificationStatus =
+  | 'verified'
+  | 'provisional_sum'
+  | 'crossed_out'
+  | 'quantity_missing'
+  | 'pending_confirmation'
+  | 'needs_spec_verification'
+  | 'needs_unit_verification';
+
 export interface Component {
   id: string;
-  code?: string; // Laboratory component code, e.g. "IIC-C1" where C is component
+  code?: string; // Laboratory component code, e.g. "C011"..."C056", future "C057"+
   name: string;
   category: string;
   description: string;
-  totalQuantity: number;
-  availableQuantity: number;
+  specifications?: Record<string, string>;
+  applications?: string[];
+  operatingVoltage?: string;
+  communicationInterface?: string;
+  compatibility?: string;
+  totalQuantity: number | null;
+  availableQuantity: number | null;
   issuedQuantity: number;
   damagedQuantity?: number;
   lowStockThreshold: number;
   storageLocation?: string;
   imageUrl?: string;
+  active?: boolean;
+  verificationStatus?: ComponentVerificationStatus;
+  verificationNote?: string;
+  quantityBreakdown?: string; // e.g. "19 + 20" for provisional addition counts
   createdAt: any; // Firestore timestamp
   updatedAt: any;
   isArchived: boolean;
