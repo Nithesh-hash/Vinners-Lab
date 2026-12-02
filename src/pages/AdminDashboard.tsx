@@ -386,14 +386,15 @@ export default function AdminDashboard() {
         batch.commit().catch(err => console.warn("Auto-healed inventory stock count/code discrepancy:", err));
       }
 
-      // One-time automatic migration if legacy IIC-C* items exist without any C011-C056 master items yet
+      // One-time automatic sync whenever master catalogue entries (e.g. C057–C063) or legacy migrations are missing
+      const existingIds = new Set(invData.map(i => (i.code || i.id).trim().toUpperCase()));
+      const missingMasterEntries = MASTER_INVENTORY.some(m => !existingIds.has(m.id.toUpperCase()));
       const hasLegacyActive = invData.some(i => (i.code || '').toUpperCase().startsWith('IIC-C'));
-      const hasMasterItems = invData.some(i => /^C0(1[1-9]|[2-4]\d|5[0-6])$/.test((i.code || i.id).toUpperCase()));
-      if (hasLegacyActive && !hasMasterItems && !autoSyncAttemptedRef.current) {
+      if ((hasLegacyActive || missingMasterEntries) && !autoSyncAttemptedRef.current) {
         autoSyncAttemptedRef.current = true;
         syncMasterInventoryCatalogue(invData)
           .then(({ archivedCount, syncedCount }) => {
-            setSyncNotice(`Synced ${syncedCount} master inventory slots (C011–C056) and archived ${archivedCount} legacy entries while preserving all historical transactions.`);
+            setSyncNotice(`Synced ${syncedCount} master inventory slots (C011–C063)${archivedCount > 0 ? ` and archived ${archivedCount} legacy entries` : ''} while preserving all historical transactions.`);
           })
           .catch(err => console.warn('Auto master inventory migration skipped:', err));
       }
@@ -423,7 +424,7 @@ export default function AdminDashboard() {
     setIsSyncingCatalogue(true);
     try {
       const { archivedCount, syncedCount } = await syncMasterInventoryCatalogue(inventory);
-      setSyncNotice(`Synced ${syncedCount} master inventory components (C011–C056)${archivedCount > 0 ? ` and archived ${archivedCount} legacy items` : ''}. Historical loans and student records remain intact.`);
+      setSyncNotice(`Synced ${syncedCount} master inventory components (C011–C063)${archivedCount > 0 ? ` and archived ${archivedCount} legacy items` : ''}. Historical loans and student records remain intact.`);
     } catch (e) {
       console.error(e);
       alert("Failed to sync master inventory catalogue");
@@ -459,8 +460,26 @@ export default function AdminDashboard() {
   const handleAddComponent = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const assignedCode = (newComponent.code?.trim() || computeNextComponentCode(inventory)).toUpperCase();
+      const codeMatch = /^C(\d{3,})$/.exec(assignedCode);
+      if (!codeMatch) {
+        alert('Component ID must follow the format C064, C065, etc.');
+        return;
+      }
+      const codeNum = parseInt(codeMatch[1], 10);
+      if (codeNum >= 1 && codeNum <= 10) {
+        alert('Component IDs C001–C010 are reserved for pending legacy records. Please use C064 onwards.');
+        return;
+      }
+      const duplicateExists = inventory.some(
+        (i) => i.id.toUpperCase() === assignedCode || (i.code || '').toUpperCase() === assignedCode
+      );
+      if (duplicateExists) {
+        alert(`Component ID ${assignedCode} already exists. Please use a unique ID (suggested: ${computeNextComponentCode(inventory)}).`);
+        return;
+      }
+
       const batch = writeBatch(db);
-      const assignedCode = newComponent.code?.trim().toUpperCase() || computeNextComponentCode(inventory);
       const docRef = doc(db, 'inventory', assignedCode);
       const specs = parseSpecsFromText(newComponent.specificationsText);
 
@@ -974,10 +993,10 @@ export default function AdminDashboard() {
               <div className="space-y-0.5">
                 <p className="font-bold flex items-center gap-1.5">
                   <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span>Master Inventory Sync Ready (46 Slots: C011–C056)</span>
+                  <span>Master Inventory Sync Ready (53 Slots: C011–C063)</span>
                 </p>
                 <p className="text-amber-800/90">
-                  Archives legacy IIC-C entries safely without deleting historical transactions, and populates C011–C056 with local images, specs, and verification flags.
+                  Syncs consolidated stock counts (C011–C056) and newly added modules (C057–C063) with local images, specs, and verification flags without affecting historical transactions.
                 </p>
               </div>
               <button
@@ -986,7 +1005,7 @@ export default function AdminDashboard() {
                 onClick={handleSeedInventory}
                 className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-50"
               >
-                {isSyncingCatalogue ? 'Syncing C011–C056...' : 'Sync C011–C056 Catalogue'}
+                {isSyncingCatalogue ? 'Syncing C011–C063...' : 'Sync C011–C063 Catalogue'}
               </button>
             </div>
           )}
@@ -994,7 +1013,7 @@ export default function AdminDashboard() {
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pt-1">
             <div>
               <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight">Lab Hardware Inventory</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Manage component stock (C011–C056 &amp; C057+), inspect specifications, verify pending items, and issue to students</p>
+              <p className="text-xs text-slate-500 mt-0.5">Manage component stock (C011–C063 &amp; C064+), inspect specifications, verify pending items, and issue to students</p>
             </div>
             <span className="text-xs font-medium text-slate-500">
               Showing <strong className="text-slate-900">{filteredInventory.length}</strong> {filteredInventory.length === 1 ? 'Component' : 'Components'}
@@ -1009,7 +1028,7 @@ export default function AdminDashboard() {
                 <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                 <input
                   type="text"
-                  placeholder="Search components by ID (C011–C056), name, category, or specs..."
+                  placeholder="Search components by ID (C011–C063+), name, category, or specs..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="w-full pl-11 pr-10 py-3 sm:py-3.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-sm sm:text-base rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
@@ -1034,7 +1053,7 @@ export default function AdminDashboard() {
                   onChange={(e) => setSortBy(e.target.value as 'code_asc' | 'available_desc' | 'name' | 'low_stock')}
                   className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                 >
-                  <option value="code_asc">Component ID (C011 → C056+)</option>
+                  <option value="code_asc">Component ID (C011 → C063+)</option>
                   <option value="available_desc">Availability (Highest first)</option>
                   <option value="name">Name (A to Z)</option>
                   <option value="low_stock">Low Stock (Needs Attention)</option>
@@ -2507,17 +2526,17 @@ export default function AdminDashboard() {
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center justify-between">
                     <span>Component ID</span>
-                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">Auto C057+</span>
+                    <span className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.2 rounded border border-indigo-200">Auto C064+</span>
                   </label>
                   <input 
                     required 
                     type="text" 
-                    placeholder="e.g. C057" 
+                    placeholder="e.g. C064" 
                     value={newComponent.code} 
                     onChange={e => setNewComponent({...newComponent, code: e.target.value.toUpperCase()})} 
                     className="w-full px-3.5 py-2.5 rounded-xl border border-indigo-200 bg-indigo-50/30 text-xs font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-1 focus:ring-indigo-600" 
                   />
-                  <p className="text-[10px] text-slate-400 mt-1">C001–C010 reserved • New components increment from C057</p>
+                  <p className="text-[10px] text-slate-400 mt-1">C001–C010 reserved • New components increment automatically (C064+)</p>
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Category</label>

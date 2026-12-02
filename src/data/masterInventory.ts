@@ -10,6 +10,7 @@ export interface MasterInventoryItem {
   specifications: Record<string, string>;
   applications?: string[];
   operatingVoltage?: string;
+  outputType?: string;
   communicationInterface?: string;
   compatibility?: string;
   totalQuantity: number | null;
@@ -30,6 +31,8 @@ export const MASTER_COMPONENT_CATEGORIES = [
   'Display Modules',
   'Motor and Power Control',
   'Motors and Actuators',
+  'Sensors',
+  'Biomedical Sensors',
   'Gas Sensors',
   'Temperature Sensors',
   'Environmental Sensors',
@@ -116,6 +119,7 @@ function entry(
     quantityBreakdown?: string;
     applications?: string[];
     operatingVoltage?: string;
+    outputType?: string;
     communicationInterface?: string;
     compatibility?: string;
   } = {}
@@ -130,6 +134,7 @@ function entry(
     specifications,
     applications: opts.applications,
     operatingVoltage: opts.operatingVoltage,
+    outputType: opts.outputType,
     communicationInterface: opts.communicationInterface,
     compatibility: opts.compatibility,
     totalQuantity: qty,
@@ -145,8 +150,8 @@ function entry(
 }
 
 /**
- * Vinner Lab Master Inventory Catalogue: 46 component slots (C011-C056).
- * C001-C010 are reserved for future additions; new additions increment from C057+.
+ * Vinner Lab Master Inventory Catalogue: C011-C056 original slots + C057-C063 additions.
+ * C001-C010 are reserved for pending additions; new admin additions increment from C064+.
  */
 export const MASTER_INVENTORY: MasterInventoryItem[] = [
   // MICROCONTROLLERS AND DEVELOPMENT BOARDS
@@ -177,7 +182,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'Arduino Ethernet Shield',
     'Communication Modules',
     'Rack-COM',
-    10,
+    12,
     'Ethernet expansion board that enables Arduino-compatible microcontrollers to communicate over wired networks and exchange data with internet-connected devices.',
     {
       'Network interface': 'Ethernet',
@@ -188,6 +193,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Controller: 'Verify the actual shield variant',
     },
     {
+      quantityBreakdown: '10 + 2',
+      verificationNote: 'Updated total from latest handwritten inventory (10 + 2 = 12). Verify exact controller variant.',
       applications: ['Wired network communication', 'Internet-connected Arduino prototypes'],
       communicationInterface: 'SPI / RJ45 Ethernet (10/100 Mbps)',
       compatibility: 'Arduino UNO and compatible boards',
@@ -275,6 +282,9 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       'USB interface': 'USB programming interface',
     },
     {
+      verificationStatus: 'pending_confirmation',
+      quantityBreakdown: '35 verified + 6 + unspecified',
+      verificationNote: '35 verified units in stock; latest handwritten sheet records additional "6 + ___" (written next to C014) — verify physical count before updating total.',
       applications: ['Electronics learning', 'Embedded programming', 'Sensor interfacing', 'Automation projects'],
       operatingVoltage: '5V',
       communicationInterface: 'UART, SPI, I2C, USB',
@@ -298,6 +308,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       'Form factor': 'Compact breadboard-friendly form factor',
     },
     {
+      verificationStatus: 'pending_confirmation',
+      verificationNote: 'ID conflict: C021 is established for Arduino Nano R3 Board (30 units), while the latest handwritten sheet wrote C021 next to Motion Sensor (6 + 24 = 30, staged at C063). Confirm ID assignment.',
       applications: ['Space-constrained embedded systems', 'Robotics', 'Sensor-based applications'],
       operatingVoltage: '5V',
       communicationInterface: 'UART, SPI, I2C',
@@ -311,7 +323,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'I2C LCD Serial Interface Adapter Module',
     'Display Modules',
     'Rack-DIS',
-    41,
+    62,
     'I2C backpack adapter that simplifies LCD interfacing by reducing the number of microcontroller pins required to control a character display.',
     {
       Controller: 'Commonly PCF8574',
@@ -322,6 +334,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Connections: 'VCC, GND, SDA and SCL',
     },
     {
+      quantityBreakdown: '61 + 1',
+      verificationNote: 'Updated total from latest handwritten inventory (61 + 1 = 62).',
       applications: ['Pin-saving LCD interfacing for microcontrollers'],
       operatingVoltage: 'Commonly 5V',
       communicationInterface: 'I2C (VCC, GND, SDA, SCL)',
@@ -333,7 +347,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'LCD Display Module (16×2 Character)',
     'Display Modules',
     'Rack-DIS',
-    74,
+    76,
     'Character-based LCD display capable of showing two lines of alphanumeric information. Suitable for embedded monitoring, menu systems and sensor output.',
     {
       'Display format': '16 columns × 2 rows',
@@ -344,9 +358,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       'Adapter support': 'Optional I2C adapter support',
     },
     {
-      verificationStatus: 'provisional_sum',
-      quantityBreakdown: '21 + 40 + 13',
-      verificationNote: 'Provisional combined stock (21 + 40 + 13 = 74) — confirm physical count.',
+      quantityBreakdown: '74 + 2',
+      verificationNote: 'Updated total from latest handwritten inventory (74 + 2 = 76).',
       applications: ['Embedded monitoring', 'Menu systems', 'Sensor output readouts'],
       operatingVoltage: 'Commonly 5V',
       communicationInterface: 'Parallel 4-bit / 8-bit (optional I2C adapter)',
@@ -424,7 +437,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     '1-Channel 5V Relay Module',
     'Motor and Power Control',
     'Rack-MTR',
-    1,
+    36,
     'Electrically controlled switching module that allows a low-voltage microcontroller to control an external electrical load through an isolated relay circuit.',
     {
       Channels: '1',
@@ -435,6 +448,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Application: 'Automation and electrical switching',
     },
     {
+      quantityBreakdown: '10 + 1 + 25',
+      verificationNote: 'Updated total from latest handwritten inventory (10 + 1 + 25 = 36).',
       applications: ['Automation', 'Electrical load switching'],
       operatingVoltage: '5V coil',
       communicationInterface: 'Digital GPIO trigger',
@@ -446,7 +461,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'L298N Dual H-Bridge Motor Driver Module',
     'Motor and Power Control',
     'Rack-MTR',
-    10,
+    33,
     'Dual H-bridge motor driver used to control the speed and direction of two DC motors or one bipolar stepper motor using a microcontroller.',
     {
       'Driver IC': 'L298N',
@@ -457,6 +472,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       'Current rating': 'Depends on cooling and operating conditions',
     },
     {
+      quantityBreakdown: '10 + 18 + 5',
+      verificationNote: 'Updated total from latest handwritten inventory (10 + 18 + 5 = 33; written next to C017 on add-on sheet, mapped to C019).',
       applications: ['Dual DC motor speed & direction control', 'Bipolar stepper motor driving', 'Wheeled robotics'],
       operatingVoltage: '5V logic / commonly 5–35V motor supply',
       communicationInterface: 'Digital direction + PWM',
@@ -595,25 +612,26 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
   // SENSORS
   entry(
     'C020',
-    'MQ-Series Gas Sensor Module (MQ-2 Smoke Sensor)',
+    'MQ-Series Gas Sensor Module',
     'Gas Sensors',
     'Rack-GAS',
-    39,
-    'Gas and smoke detection module used to sense combustible gases and smoke in safety monitoring, fire detection and embedded monitoring applications.',
+    106,
+    'MQ-series gas detection breakout module used for sensing target gases, smoke, or air-quality changes in safety monitoring and embedded prototypes. Verify exact MQ sensing element on physical units.',
     {
-      'Sensor model': 'MQ-2',
-      Detection: 'Smoke, LPG, propane, hydrogen and other combustible gases',
+      'Sensor family': 'MQ-series (verify exact model, e.g. MQ-2 / MQ-135)',
+      'Exact IC / Model': 'VERIFY BEFORE LOCKING MODEL SPECS',
       Output: 'Analog and digital, depending on module',
       'Heater supply': 'Commonly 5V',
-      Sensitivity: 'Adjustable on common breakout boards',
+      Sensitivity: 'Adjustable potentiometer on common breakout boards',
       Calibration: 'Requires warm-up and calibration',
     },
     {
-      verificationStatus: 'provisional_sum',
-      quantityBreakdown: '19 + 20',
-      verificationNote: 'Provisional combined stock (19 + 20 = 39) — confirm physical count.',
-      applications: ['Safety monitoring', 'Fire/smoke detection', 'Gas leak alarms'],
+      verificationStatus: 'needs_spec_verification',
+      quantityBreakdown: '39 + 10 + 10 + 5 + 2 + 11 + 11 + 2 + 16',
+      verificationNote: 'Consolidated stock = 106 units (39+10+10+5+2+11+11+2+16; handwritten sheet wrote C018, mapped to C020). Verify exact MQ sensor model(s).',
+      applications: ['Safety monitoring', 'Gas leak detection', 'Air-quality and smoke alerts'],
       operatingVoltage: 'Commonly 5V heater supply',
+      outputType: 'Analog voltage & Digital threshold',
       communicationInterface: 'Analog (A0) and/or Digital (D0)',
       compatibility: 'Arduino, ESP32 and 5V/ADC-capable microcontrollers',
     }
@@ -623,7 +641,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'DS18B20 Waterproof Digital Temperature Sensor',
     'Temperature Sensors',
     'Rack-TMP',
-    38,
+    43,
     'Waterproof digital temperature sensor designed for measuring temperature in liquid environments, outdoor systems and embedded monitoring applications.',
     {
       Sensor: 'DS18B20',
@@ -634,9 +652,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Supply: '3.0–5.5V',
     },
     {
-      verificationStatus: 'provisional_sum',
-      quantityBreakdown: '15 + 23',
-      verificationNote: 'Provisional combined stock (15 + 23 = 38) — confirm physical count.',
+      quantityBreakdown: '15 + 23 + 5',
+      verificationNote: 'Updated total from latest handwritten inventory (15 + 23 + 5 = 43; written next to C020 on add-on sheet, mapped to C022).',
       applications: ['Liquid temperature measurement', 'Outdoor systems', 'Thermal monitoring'],
       operatingVoltage: '3.0–5.5V',
       communicationInterface: '1-Wire digital protocol',
@@ -757,7 +774,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
     'IR Obstacle Avoidance Sensor Module',
     'Optical Sensors',
     'Rack-OPT',
-    12,
+    22,
     'Infrared-based obstacle detection module that detects nearby objects by transmitting and receiving reflected infrared light.',
     {
       'Sensor type': 'Infrared',
@@ -767,6 +784,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Application: 'Robot obstacle avoidance',
     },
     {
+      quantityBreakdown: '12 + 9 + 1',
+      verificationNote: 'Updated total from latest handwritten inventory (12 + 9 + 1 = 22).',
       applications: ['Robot obstacle avoidance', 'Short-range object sensing'],
       operatingVoltage: 'Commonly 3.3–5V',
       communicationInterface: 'Digital GPIO output',
@@ -967,6 +986,8 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Supply: 'Verify breakout',
     },
     {
+      verificationStatus: 'pending_confirmation',
+      verificationNote: 'Additional TCS3200 entry (2 units) — confirm whether separate variant/box from C023 (1 unit) or consolidate.',
       applications: ['Color recognition', 'Automated sorting systems'],
       communicationInterface: 'Frequency output + digital control pins',
       compatibility: 'Arduino and frequency-measuring microcontrollers',
@@ -1118,6 +1139,7 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       Application: 'GPIO expansion',
     },
     {
+      verificationNote: 'Confirmed total = 10 units (deduplicated from handwritten add-on C059 back into existing C038).',
       applications: ['Microcontroller GPIO pin expansion'],
       operatingVoltage: 'Commonly 2.5–6V',
       communicationInterface: 'I2C',
@@ -1163,6 +1185,171 @@ export const MASTER_INVENTORY: MasterInventoryItem[] = [
       verificationStatus: 'needs_unit_verification',
       verificationNote: 'Confirm whether quantity (1) represents one individual switch or one packet before activating.',
       applications: ['Manual input', 'Reset signals', 'User control interfaces'],
+    }
+  ),
+
+  // NEWLY IDENTIFIED COMPONENTS (C057-C062) & CONFLICT-STAGED ENTRIES (C063)
+  entry(
+    'C057',
+    'Dual-Shaft DC Geared TT Motor',
+    'Motors and Actuators',
+    'Rack-MTR',
+    null,
+    'A compact geared DC motor featuring dual-sided output shafts, designed for robotic vehicles, small drive systems and educational robotics projects. The integrated reduction gearbox provides reduced speed and increased torque for controlled movement.',
+    {
+      'Motor type': 'Brushed DC',
+      Gearbox: 'Reduction gearbox',
+      Shaft: 'Dual-sided output',
+      Direction: 'Reversible',
+      'Operating voltage': 'Verify actual variant',
+      RPM: 'Verify actual variant',
+      Torque: 'Verify actual variant',
+    },
+    {
+      active: false,
+      verificationStatus: 'quantity_missing',
+      quantityBreakdown: '100 + 100 + [crossed out] + 8 + 1',
+      verificationNote: 'Quantity pending verification — handwritten sheet records "100+100+[crossed out]+8+1". Confirm physical count before activating.',
+      applications: ['Robot cars', 'Mobile robotics', 'Small automation systems', 'Educational projects'],
+      compatibility: 'L298N / dual H-bridge motor drivers and standard TT robot wheels',
+    }
+  ),
+  entry(
+    'C058',
+    'Force Sensitive Resistor (FSR)',
+    'Sensors',
+    'Rack-SEN',
+    20,
+    'A pressure-sensitive resistive sensor that changes its electrical resistance according to the amount of force applied to its sensing surface. Useful for pressure detection, touch-sensitive applications and interactive electronic systems.',
+    {
+      'Sensor type': 'Resistive force sensor',
+      Output: 'Variable resistance',
+      Interface: 'Analog voltage divider',
+      'Sensing mechanism': 'Force-dependent resistance',
+      'Force range': 'Verify actual model',
+    },
+    {
+      applications: ['Pressure detection', 'Touch interfaces', 'Robotics', 'Smart seating systems', 'Force measurement projects'],
+      outputType: 'Variable resistance (analog voltage divider)',
+      communicationInterface: 'Analog input via voltage divider resistor',
+      compatibility: 'Arduino, ESP32, ESP8266 and ADC-capable microcontrollers',
+    }
+  ),
+  entry(
+    'C059',
+    'Heartbeat Pulse Sensor Module',
+    'Biomedical Sensors',
+    'Rack-BIO',
+    17,
+    'An optical pulse sensing module designed to detect changes in blood flow and generate signals corresponding to heartbeats. Suitable for educational biomedical projects and wearable monitoring prototypes.',
+    {
+      'Sensor type': 'Optical pulse sensor',
+      Output: 'Analog or digital, depending on model',
+      Interface: 'Microcontroller-compatible',
+      Measurement: 'Pulse signal',
+      'Exact model': 'Verify actual module',
+    },
+    {
+      quantityBreakdown: '12 + 5',
+      verificationNote: 'Assigned C059 (12 + 5 = 17) after PCF8574 (sheet C059) was consolidated to existing C038. Verify exact module variant.',
+      applications: ['Heartbeat monitoring prototypes', 'Wearable electronics', 'Biomedical educational projects', 'Health-monitoring demonstrations'],
+      outputType: 'Optical pulse signal (analog or digital)',
+      communicationInterface: 'Analog / Digital GPIO (model-dependent)',
+      compatibility: 'Arduino, ESP32 and 3.3V/5V microcontrollers',
+    }
+  ),
+  entry(
+    'C060',
+    'GY-906 Infrared Temperature Sensor (MLX90614)',
+    'Temperature Sensors',
+    'Rack-TMP',
+    9,
+    'A non-contact infrared temperature measurement module that detects surface temperature without requiring physical contact. Suitable for thermal monitoring, embedded systems and contactless temperature measurement applications.',
+    {
+      Sensor: 'MLX90614',
+      Measurement: 'Infrared temperature',
+      Interface: 'SMBus/I2C-compatible',
+      Output: 'Digital',
+      'Measurement type': 'Non-contact',
+      'Supply voltage': 'Verify breakout board',
+    },
+    {
+      verificationNote: 'Assigned C060 (9 units) sequentially after C059 shift (written C061 on handwritten sheet). Verify breakout supply regulator.',
+      applications: ['Contactless temperature measurement', 'Thermal monitoring', 'Embedded systems', 'Automation projects'],
+      outputType: 'Digital (17-bit ADC / I2C)',
+      communicationInterface: 'SMBus / I2C-compatible',
+      compatibility: 'Arduino, ESP32, ESP8266 and Raspberry Pi',
+    }
+  ),
+  entry(
+    'C061',
+    'Vibration Sensor Module',
+    'Motion Sensors',
+    'Rack-MOT',
+    13,
+    'A sensor module designed to detect mechanical vibrations, movement and impact. Integrates cleanly into security systems, equipment monitoring applications and embedded automation projects.',
+    {
+      'Sensor type': 'Vibration detection',
+      Output: 'Digital or analog, depending on model',
+      Interface: 'Microcontroller-compatible',
+      Detection: 'Vibration and impact',
+      'Exact model': 'Verify actual board',
+    },
+    {
+      verificationNote: 'Assigned C061 (13 units) sequentially (written C062 on handwritten sheet). Verify exact onboard comparator/sensor model.',
+      applications: ['Vibration detection', 'Equipment monitoring', 'Security systems', 'Robotics', 'Impact detection'],
+      outputType: 'Digital threshold or analog (board-dependent)',
+      communicationInterface: 'Digital / Analog GPIO',
+      compatibility: 'Arduino, ESP32, ESP8266 and digital/ADC microcontrollers',
+    }
+  ),
+  entry(
+    'C062',
+    '4-Channel 5V Relay Module',
+    'Motor and Power Control',
+    'Rack-MTR',
+    15,
+    'A four-channel relay switching board that allows a microcontroller to independently control multiple electrical loads for automation, electrical switching and embedded control systems.',
+    {
+      'Number of channels': '4',
+      'Relay coil voltage': '5V',
+      Terminals: 'COM, NO and NC',
+      Control: 'Digital inputs',
+      'Trigger logic': 'Verify actual module',
+      'Load rating': 'Verify physical relay markings',
+    },
+    {
+      applications: ['Home automation', 'Electrical load switching', 'Embedded control systems', 'Robotics', 'Industrial automation prototypes'],
+      operatingVoltage: '5V coil',
+      outputType: '4x Isolated Relay Contacts (COM, NO, NC)',
+      communicationInterface: '4-Channel Digital GPIO trigger',
+      compatibility: 'Arduino, ESP32 (with 5V coil supply) and 5V logic controllers',
+    }
+  ),
+  entry(
+    'C063',
+    'HC-SR501 PIR Motion Sensor Module',
+    'Motion Sensors',
+    'Rack-MOT',
+    30,
+    'Passive infrared (PIR) motion detection sensor module designed to sense human or warm-body movement across a wide detection cone for security alarms, lighting automation and smart systems.',
+    {
+      Model: 'HC-SR501 (confirm exact PIR variant)',
+      'Sensor type': 'Passive Infrared (PIR)',
+      Output: 'Digital pulse trigger',
+      Adjustments: 'Onboard sensitivity and time delay trimmers on standard boards',
+      'Supply voltage': 'Commonly 4.5–20V (verify board)',
+      Application: 'Motion-triggered automation and security',
+    },
+    {
+      verificationStatus: 'pending_confirmation',
+      quantityBreakdown: '6 + 24',
+      verificationNote: 'ID conflict staged at C063: handwritten sheet wrote C021 (6+24 = 30), but C021 is already established for Arduino Nano R3 Board (30 units). Confirm final ID.',
+      applications: ['Motion-activated lighting', 'Intrusion & security alarms', 'Smart room automation'],
+      operatingVoltage: 'Commonly 4.5–20V (5V typical)',
+      outputType: 'Digital High/Low TTL trigger',
+      communicationInterface: 'Single-pin Digital GPIO output',
+      compatibility: 'Arduino, ESP32, ESP8266 and Raspberry Pi',
     }
   ),
 ];

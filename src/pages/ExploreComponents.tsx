@@ -507,7 +507,7 @@ export default function ExploreComponents() {
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
               >
-                <option value="code_asc">Component ID (C011 → C056+)</option>
+                <option value="code_asc">Component ID (C011 → C063+)</option>
                 <option value="available_desc">Availability (Highest first)</option>
                 <option value="name">Name (A to Z)</option>
                 <option value="low_stock">Low Stock (Needs Attention)</option>

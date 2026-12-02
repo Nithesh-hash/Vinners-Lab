@@ -16,6 +16,7 @@ export interface Component {
   specifications?: Record<string, string>;
   applications?: string[];
   operatingVoltage?: string;
+  outputType?: string;
   communicationInterface?: string;
   compatibility?: string;
   totalQuantity: number | null;

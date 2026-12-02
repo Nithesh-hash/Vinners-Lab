@@ -1299,6 +1299,7 @@ export async function syncMasterInventoryCatalogue(
       specifications: item.specifications,
       applications: item.applications || [],
       operatingVoltage: item.operatingVoltage || null,
+      outputType: item.outputType || null,
       communicationInterface: item.communicationInterface || null,
       compatibility: item.compatibility || null,
       totalQuantity: total,

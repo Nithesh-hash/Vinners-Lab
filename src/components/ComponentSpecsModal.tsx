@@ -56,6 +56,7 @@ export default function ComponentSpecsModal({
       : masterRef?.specifications || {};
   const applications = component.applications?.length ? component.applications : masterRef?.applications;
   const operatingVoltage = component.operatingVoltage || masterRef?.operatingVoltage;
+  const outputType = component.outputType || masterRef?.outputType;
   const communicationInterface =
     component.communicationInterface || masterRef?.communicationInterface;
   const compatibility = component.compatibility || masterRef?.compatibility;
@@ -178,14 +179,22 @@ export default function ComponentSpecsModal({
           </div>
 
           {/* Key Electrical & Interface Highlights (only where known) */}
-          {(operatingVoltage || communicationInterface || compatibility) && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          {(operatingVoltage || outputType || communicationInterface || compatibility) && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {operatingVoltage && (
                 <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Operating Voltage
                   </p>
                   <p className="text-xs font-semibold text-slate-900 mt-1">{operatingVoltage}</p>
+                </div>
+              )}
+              {outputType && (
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200/80">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Output Type
+                  </p>
+                  <p className="text-xs font-semibold text-slate-900 mt-1">{outputType}</p>
                 </div>
               )}
               {communicationInterface && (
