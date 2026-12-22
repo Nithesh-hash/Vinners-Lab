@@ -175,14 +175,14 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
 
   return (
     <>
-      <div className="w-full max-w-[440px] bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-3.5 sm:p-7 md:p-8 border border-slate-100 text-left">
+      <div className="w-full max-w-[440px] bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-5 sm:p-7 md:p-8 border border-slate-100 text-left">
         {/* Toggle */}
-        <div className="flex p-0.5 sm:p-1 bg-slate-100/80 rounded-lg mb-2.5 sm:mb-5">
+        <div className="flex p-1 bg-slate-100/80 rounded-lg mb-3.5 sm:mb-5">
           <button
             type="button"
             onClick={() => handleTypeChange('student')}
             className={cn(
-              'flex-1 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-all',
+              'flex-1 py-2 text-xs sm:text-sm font-medium rounded-md transition-all',
               loginType === 'student'
                 ? 'bg-white text-slate-900 shadow-sm font-semibold'
                 : 'text-slate-500 hover:text-slate-700'
@@ -194,7 +194,7 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
             type="button"
             onClick={() => handleTypeChange('admin')}
             className={cn(
-              'flex-1 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-all',
+              'flex-1 py-2 text-xs sm:text-sm font-medium rounded-md transition-all',
               loginType === 'admin'
                 ? 'bg-white text-slate-900 shadow-sm font-semibold'
                 : 'text-slate-500 hover:text-slate-700'
@@ -205,32 +205,32 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
         </div>
 
         {error && (
-          <div className="bg-red-50 text-red-600 p-2 sm:p-3 rounded-lg text-xs sm:text-sm mb-2.5 sm:mb-4 border border-red-100">
+          <div className="bg-red-50 text-red-600 p-2.5 sm:p-3 rounded-lg text-xs sm:text-sm mb-3 sm:mb-4 border border-red-100">
             {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-2 sm:space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
           <div>
-            <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-0.5 sm:mb-1.5">Email address</label>
+            <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1 sm:mb-1.5">Email address</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3 sm:px-4 py-1.5 sm:py-2.5 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400"
+              className="w-full px-3.5 sm:px-4 py-2 sm:py-2.5 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400"
               placeholder="john.doe@example.com"
             />
           </div>
 
           <div>
-            <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-0.5 sm:mb-1.5">Password</label>
+            <label className="block text-xs sm:text-sm font-medium text-slate-700 mb-1 sm:mb-1.5">Password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full px-3 sm:px-4 py-1.5 sm:py-2.5 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400"
+              className="w-full px-3.5 sm:px-4 py-2 sm:py-2.5 text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all placeholder:text-slate-400"
               placeholder="••••••••"
             />
           </div>
@@ -241,7 +241,7 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
                 type="checkbox"
                 checked={rememberMe}
                 onChange={(e) => setRememberMe(e.target.checked)}
-                className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
+                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer shrink-0"
               />
               <span className="text-xs sm:text-sm text-slate-600 truncate">Remember for 30 days</span>
             </label>
@@ -257,7 +257,7 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-[#1F0460] hover:bg-[#170349] active:bg-[#12023A] text-white text-xs sm:text-sm font-medium py-2 sm:py-2.5 rounded-lg transition-colors mt-1 sm:mt-1.5 flex justify-center items-center cursor-pointer disabled:opacity-60"
+            className="w-full bg-[#1F0460] hover:bg-[#170349] active:bg-[#12023A] text-white text-sm font-medium py-2.5 rounded-lg transition-colors mt-1 sm:mt-1.5 flex justify-center items-center cursor-pointer disabled:opacity-60"
           >
             {loading ? (
               <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
@@ -270,14 +270,14 @@ export default function LoginCard({ initialType = 'student', onTypeChange }: Log
         </form>
 
         {loginType === 'student' ? (
-          <p className="text-center text-xs sm:text-sm text-slate-500 mt-2.5 sm:mt-5">
+          <p className="text-center text-xs sm:text-sm text-slate-500 mt-3.5 sm:mt-5">
             Don't have an account?{' '}
             <Link to="/register" className="text-blue-600 font-medium hover:underline">
               Sign up
             </Link>
           </p>
         ) : (
-          <p className="text-center text-[11px] sm:text-xs text-slate-400 mt-2.5 sm:mt-5">
+          <p className="text-center text-[11px] sm:text-xs text-slate-400 mt-3.5 sm:mt-5">
             Lab Administrator authorization only · No registration
           </p>
         )}
