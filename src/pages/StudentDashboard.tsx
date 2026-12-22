@@ -792,14 +792,14 @@ export default function StudentDashboard() {
                 </div>
 
                 {/* Category, Availability & Sort Selectors in One Line */}
-                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 shrink-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Category:</span>
                     <select
                       aria-label="Filter by category"
                       value={categoryFilter}
                       onChange={(e) => setCategoryFilter(e.target.value)}
-                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[160px] truncate"
+                      className="w-full sm:w-auto sm:max-w-[160px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer truncate"
                     >
                       <option value="all">All Categories ({inventory.length})</option>
                       {categories.map((cat) => {
@@ -819,7 +819,7 @@ export default function StudentDashboard() {
                       aria-label="Filter by availability"
                       value={availabilityFilter}
                       onChange={(e) => setAvailabilityFilter(e.target.value as 'all' | 'in_stock' | 'low_stock' | 'out_of_stock')}
-                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[145px]"
+                      className="w-full sm:w-auto sm:max-w-[145px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                     >
                       <option value="all">All Items</option>
                       <option value="in_stock">In Stock Only ({inventoryStats.inStockCount})</option>
@@ -828,19 +828,34 @@ export default function StudentDashboard() {
                     </select>
                   </div>
 
-                  <div className="flex items-center gap-1.5 min-w-0">
+                  <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 min-w-0">
                     <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Sort:</span>
                     <select
                       aria-label="Sort components"
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value as 'default' | 'available_desc' | 'name' | 'low_stock')}
-                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[170px]"
+                      className="w-full sm:w-auto sm:max-w-[170px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                     >
                       <option value="default">Default</option>
                       <option value="available_desc">Availability (Highest first)</option>
                       <option value="name">Name (A to Z)</option>
                       <option value="low_stock">Low Stock (Needs Attention)</option>
                     </select>
+
+                    {(categoryFilter !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategoryFilter('all');
+                          setAvailabilityFilter('all');
+                          setSearchQuery('');
+                        }}
+                        className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors sm:hidden"
+                        title="Reset all filters"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {(categoryFilter !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
@@ -851,7 +866,7 @@ export default function StudentDashboard() {
                         setAvailabilityFilter('all');
                         setSearchQuery('');
                       }}
-                      className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      className="hidden sm:flex py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold items-center gap-1 cursor-pointer shrink-0 transition-colors"
                       title="Reset all filters"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
@@ -904,7 +919,7 @@ export default function StudentDashboard() {
                         onClick={() => setPreviewComponent(item)}
                         className="w-full md:w-72 lg:w-80 shrink-0 p-3.5 sm:p-5 flex flex-col justify-center bg-[#F9FAFB] md:border-r border-b md:border-b-0 border-slate-200/70 cursor-pointer"
                       >
-                        <div className="relative w-full h-52 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
+                        <div className="relative w-full h-44 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
                           {item.imageUrl ? (
                             <img
                               src={item.imageUrl}
@@ -945,7 +960,7 @@ export default function StudentDashboard() {
                         <div>
                           {/* 1. TOP SUBTITLE WITH DOT BULLETS */}
                           <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-                            <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400 flex-wrap">
+                            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.22em] text-slate-400 flex-wrap">
                               <span>•</span>
                               <span className="text-slate-500">VINNER LAB</span>
                               <span>•</span>
@@ -962,11 +977,11 @@ export default function StudentDashboard() {
                           </div>
 
                           {/* 2. WARM-TINTED BANNER BAND WITH BOLD SERIF TITLE */}
-                          <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-3 sm:py-3.5 my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                            <div className="flex items-center gap-3 flex-wrap">
+                          <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 my-2 sm:my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                               <h3
                                 onClick={() => setPreviewComponent(item)}
-                                className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
+                                className="font-serif text-xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
                               >
                                 {item.name}
                               </h3>
@@ -987,8 +1002,8 @@ export default function StudentDashboard() {
                         </div>
 
                         {/* 4. STOCK METRICS & REQUEST ISSUE ACTION STRIP */}
-                        <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
-                          <div className="flex items-center justify-end gap-2 flex-wrap">
+                        <div className="mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t border-slate-100 space-y-3">
+                          <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => setPreviewComponent(item)}
@@ -1000,7 +1015,7 @@ export default function StudentDashboard() {
                           </div>
 
                           {/* Stock Metric Pills */}
-                          <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
+                          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
                             <span>Available: <strong className="text-slate-900 font-bold">{avail}</strong> units</span>
                             <span>Issued: <strong className="text-slate-700 font-semibold">{issuedCount}</strong></span>
                             <span>
@@ -1695,11 +1710,11 @@ export default function StudentDashboard() {
       <div className="h-28" />
 
       {/* FLOATING BOTTOM DOCK */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 p-3 sm:p-4 bg-gradient-to-t from-white/90 via-white/50 to-transparent pointer-events-none">
+      <div className="fixed bottom-0 left-0 md:left-64 right-0 z-40 p-3 sm:p-4 bg-gradient-to-t from-white/90 via-white/50 to-transparent pointer-events-none">
         <div className="max-w-4xl mx-auto pointer-events-auto">
           {batchItemCount > 0 ? (
             /* Selected Batch Ready to Request */
-            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 flex items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-300">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-xl border border-slate-200/90 ring-1 ring-slate-900/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-300">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 shrink-0">
                   <Package className="w-5 h-5" />

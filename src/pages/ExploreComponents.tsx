@@ -498,14 +498,14 @@ export default function ExploreComponents() {
             </div>
 
             {/* Category, Availability & Sort Selectors in One Line */}
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+            <div className="grid grid-cols-2 sm:flex sm:flex-nowrap items-center gap-2 shrink-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Category:</span>
                 <select
                   aria-label="Filter by category"
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[175px] truncate"
+                  className="w-full sm:w-auto sm:max-w-[175px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer truncate"
                 >
                   <option value="all">All Categories ({components.length})</option>
                   {categories.map((cat) => {
@@ -525,7 +525,7 @@ export default function ExploreComponents() {
                   aria-label="Filter by availability"
                   value={availabilityFilter}
                   onChange={(e) => setAvailabilityFilter(e.target.value as any)}
-                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[155px]"
+                  className="w-full sm:w-auto sm:max-w-[155px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                 >
                   <option value="all">All Items</option>
                   <option value="in_stock">In Stock Only ({stats.inStockCount})</option>
@@ -534,19 +534,34 @@ export default function ExploreComponents() {
                 </select>
               </div>
 
-              <div className="flex items-center gap-1.5 min-w-0">
+              <div className="col-span-2 sm:col-span-1 flex items-center gap-1.5 min-w-0">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Sort:</span>
                 <select
                   aria-label="Sort components"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as any)}
-                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[175px]"
+                  className="w-full sm:w-auto sm:max-w-[175px] py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
                 >
                   <option value="default">Default</option>
                   <option value="available_desc">Availability (Highest first)</option>
                   <option value="name">Name (A to Z)</option>
                   <option value="low_stock">Low Stock (Needs Attention)</option>
                 </select>
+
+                {(selectedCategory !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('all');
+                      setAvailabilityFilter('all');
+                      setSearchQuery('');
+                    }}
+                    className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors sm:hidden"
+                    title="Reset all filters"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
               {(selectedCategory !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
@@ -557,7 +572,7 @@ export default function ExploreComponents() {
                     setAvailabilityFilter('all');
                     setSearchQuery('');
                   }}
-                  className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                  className="hidden sm:flex py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold items-center gap-1 cursor-pointer shrink-0 transition-colors"
                   title="Reset all filters"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -635,7 +650,7 @@ export default function ExploreComponents() {
                       onClick={() => setPreviewComponent(component)}
                       className="w-full md:w-72 lg:w-80 shrink-0 p-3.5 sm:p-5 flex flex-col justify-center bg-[#F9FAFB] md:border-r border-b md:border-b-0 border-slate-200/70 cursor-pointer"
                     >
-                      <div className="relative w-full h-52 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
+                      <div className="relative w-full h-44 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
                         {component.imageUrl ? (
                           <img
                             src={component.imageUrl}
@@ -676,7 +691,7 @@ export default function ExploreComponents() {
                       <div>
                         {/* 1. TOP SUBTITLE WITH DOT BULLETS */}
                         <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-                          <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400">
+                          <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.22em] text-slate-400 flex-wrap">
                             <span>•</span>
                             <span className="text-slate-500">VINNER LAB</span>
                             <span>•</span>
@@ -685,11 +700,11 @@ export default function ExploreComponents() {
                         </div>
 
                         {/* 2. THE DISTINCT WARM-TINTED BANNER BAND WITH BOLD SERIF TITLE (LIKE "MUSHROOM SALT & PEPPER") */}
-                        <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-3 sm:py-3.5 my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-3 flex-wrap">
+                        <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 my-2 sm:my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                             <h3 
                               onClick={() => setPreviewComponent(component)}
-                              className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
+                              className="font-serif text-xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
                             >
                               {component.name}
                             </h3>
@@ -710,8 +725,8 @@ export default function ExploreComponents() {
                       </div>
 
                       {/* 4. STOCK METRICS & ACTION STRIP */}
-                      <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
-                        <div className="flex items-center justify-end gap-2 flex-wrap">
+                      <div className="mt-4 sm:mt-5 pt-3.5 sm:pt-4 border-t border-slate-100 space-y-3">
+                        <div className="flex items-center justify-between sm:justify-end gap-2 flex-wrap">
                           <button
                             onClick={() => setPreviewComponent(component)}
                             className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
@@ -732,7 +747,7 @@ export default function ExploreComponents() {
                         </div>
 
                         {/* Stock Metric Pills */}
-                        <div className="flex items-center justify-between text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-500 font-medium pt-1.5 border-t border-slate-50">
                           <span>Available: <strong className="text-slate-900 font-bold">{avail}</strong> units</span>
                           <span>Issued: <strong className="text-slate-700 font-semibold">{issued}</strong></span>
                           <span>Total Lab Stock: <strong className="text-slate-700 font-semibold">{total}</strong> units</span>

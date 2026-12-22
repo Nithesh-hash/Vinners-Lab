@@ -326,11 +326,11 @@ export default function Register() {
   const showFullForm = !isVerificationTrack || hasCheckedVerification;
 
   return (
-    <div className="min-h-screen bg-[#F9FAFB] flex items-center justify-center p-3 sm:p-4 font-sans relative">
-      <div className="absolute top-4 right-4 z-20">
+    <div className="min-h-dvh bg-[#F9FAFB] flex flex-col items-center justify-center p-3 sm:p-4 font-sans relative">
+      <div className="w-full max-w-[460px] flex justify-end mb-2 sm:mb-0 sm:w-auto sm:max-w-none sm:absolute sm:top-4 sm:right-4 z-20">
         <DeveloperBadge />
       </div>
-      <div className="w-full max-w-[460px] bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-6 sm:p-8 md:p-9 border border-slate-200/90">
+      <div className="w-full max-w-[460px] bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-4 sm:p-8 md:p-9 border border-slate-200/90">
 
         {/* Role Toggle: Student vs Faculty Guide */}
         <div className="flex p-1 bg-slate-100 rounded-xl mb-5">

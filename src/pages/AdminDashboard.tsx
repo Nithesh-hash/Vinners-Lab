@@ -1231,7 +1231,7 @@ export default function AdminDashboard() {
                       onClick={() => setPreviewComponent(item)}
                       className="w-full md:w-72 lg:w-80 shrink-0 p-3.5 sm:p-5 flex flex-col justify-center bg-[#F9FAFB] md:border-r border-b md:border-b-0 border-slate-200/70 cursor-pointer"
                     >
-                      <div className="relative w-full h-52 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
+                      <div className="relative w-full h-44 sm:h-60 md:h-56 rounded-2xl bg-white border border-slate-200/90 shadow-[0_4px_18px_rgba(0,0,0,0.05)] overflow-hidden flex items-center justify-center p-4 group/plate transition-all duration-300 group-hover:border-brand-300 group-hover:shadow-[0_8px_26px_rgba(80,117,193,0.15)]">
                         {item.imageUrl ? (
                           <img
                             src={item.imageUrl}
@@ -1272,7 +1272,7 @@ export default function AdminDashboard() {
                       <div>
                         {/* 1. TOP SUBTITLE WITH DOT BULLETS + STATUS BADGE */}
                         <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
-                          <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400 flex-wrap">
+                          <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] sm:tracking-[0.22em] text-slate-400 flex-wrap">
                             <span>•</span>
                             <span className="text-slate-500">VINNER LAB</span>
                             <span>•</span>
@@ -1300,11 +1300,11 @@ export default function AdminDashboard() {
                         </div>
 
                         {/* 2. WARM-TINTED BANNER BAND WITH BOLD SERIF TITLE */}
-                        <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-3 sm:py-3.5 my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                          <div className="flex items-center gap-3 flex-wrap">
+                        <div className="-mx-4 sm:-mx-6 lg:-mx-7 px-4 sm:px-6 lg:px-7 py-2.5 sm:py-3.5 my-2 sm:my-2.5 bg-[#EDE8DF]/75 border-y border-[#DDD7CD] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                             <h3
                               onClick={() => setPreviewComponent(item)}
-                              className="font-serif text-2xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
+                              className="font-serif text-xl sm:text-3xl lg:text-[2.15rem] font-bold text-slate-900 group-hover:text-brand-800 transition-colors cursor-pointer tracking-tight leading-tight"
                             >
                               {item.name}
                             </h3>
