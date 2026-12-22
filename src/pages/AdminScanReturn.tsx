@@ -256,7 +256,7 @@ export default function AdminScanReturn() {
                 <button
                   onClick={startScanner}
                   disabled={isProcessing}
-                  className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
                   <Camera className="w-4 h-4" />
                   Start Scanner
@@ -321,7 +321,7 @@ export default function AdminScanReturn() {
               <button
                 type="submit"
                 disabled={isProcessing || !manualInput.trim()}
-                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-black disabled:bg-slate-300 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
               >
                 {isProcessing ? (
                   <>

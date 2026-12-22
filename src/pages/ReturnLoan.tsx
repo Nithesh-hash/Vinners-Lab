@@ -163,7 +163,7 @@ export default function ReturnLoan() {
         <div className="pt-2 flex justify-center gap-3">
           <button
             onClick={() => navigate('/admin/scan')}
-            className="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 transition-colors inline-flex items-center gap-1.5"
+            className="px-4 py-2 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-black transition-colors inline-flex items-center gap-1.5"
           >
             <QrCode className="w-3.5 h-3.5" />
             Scan Another QR
@@ -446,7 +446,7 @@ export default function ReturnLoan() {
               <div className="mt-4 flex flex-wrap gap-2.5">
                 <button
                   onClick={() => navigate('/admin/scan')}
-                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-black text-white font-semibold text-xs shadow-xs transition-colors flex items-center gap-1.5"
                 >
                   <QrCode className="w-3.5 h-3.5" />
                   Scan Next Return QR
@@ -498,13 +498,12 @@ export default function ReturnLoan() {
                   Borrowed Hardware Component
                 </h3>
               </div>
-              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${
-                transaction.status === 'Returned' 
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
-                  : transaction.status === 'Partially Returned'
+              <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${transaction.status === 'Returned'
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                : transaction.status === 'Partially Returned'
                   ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
                   : 'border-amber-300 bg-amber-50 text-amber-700'
-              }`}>
+                }`}>
                 {transaction.status}
               </span>
             </div>
@@ -605,7 +604,7 @@ export default function ReturnLoan() {
                 </p>
                 <button
                   onClick={() => navigate('/admin/scan')}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 transition-colors"
+                  className="w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-black transition-colors"
                 >
                   Scan Another Loan QR
                 </button>
@@ -665,11 +664,10 @@ export default function ReturnLoan() {
                 <div>
                   <label className="font-semibold text-slate-700 block mb-1.5">Component Condition</label>
                   <div className="space-y-2">
-                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                      condition === 'Good' 
-                        ? 'border-slate-900 bg-slate-50/70 shadow-2xs' 
-                        : 'border-slate-200 hover:bg-slate-50/50'
-                    }`}>
+                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${condition === 'Good'
+                      ? 'border-slate-900 bg-slate-50/70 shadow-2xs'
+                      : 'border-slate-200 hover:bg-slate-50/50'
+                      }`}>
                       <input
                         type="radio"
                         name="condition"
@@ -684,11 +682,10 @@ export default function ReturnLoan() {
                       </div>
                     </label>
 
-                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                      condition === 'Damaged' 
-                        ? 'border-rose-900 bg-rose-50/50 shadow-2xs' 
-                        : 'border-slate-200 hover:bg-slate-50/50'
-                    }`}>
+                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${condition === 'Damaged'
+                      ? 'border-rose-900 bg-rose-50/50 shadow-2xs'
+                      : 'border-slate-200 hover:bg-slate-50/50'
+                      }`}>
                       <input
                         type="radio"
                         name="condition"
@@ -703,11 +700,10 @@ export default function ReturnLoan() {
                       </div>
                     </label>
 
-                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${
-                      condition === 'Incomplete' 
-                        ? 'border-amber-900 bg-amber-50/50 shadow-2xs' 
-                        : 'border-slate-200 hover:bg-slate-50/50'
-                    }`}>
+                    <label className={`p-3 rounded-xl border flex items-start gap-2.5 cursor-pointer transition-all ${condition === 'Incomplete'
+                      ? 'border-amber-900 bg-amber-50/50 shadow-2xs'
+                      : 'border-slate-200 hover:bg-slate-50/50'
+                      }`}>
                       <input
                         type="radio"
                         name="condition"
@@ -741,7 +737,7 @@ export default function ReturnLoan() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                    className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     Confirm Hardware Return
@@ -790,7 +786,7 @@ export default function ReturnLoan() {
               <button
                 disabled={isSubmitting}
                 onClick={handleExecuteReturn}
-                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs transition-colors flex items-center justify-center gap-1.5"
               >
                 {isSubmitting ? 'Recording...' : 'Yes, Confirm Return'}
               </button>

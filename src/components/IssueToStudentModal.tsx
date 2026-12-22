@@ -1,13 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  X, 
-  Search, 
-  CheckCircle2, 
-  AlertCircle, 
-  Package, 
-  Calendar, 
-  UserCheck, 
-  Plus, 
+import {
+  X,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  Package,
+  Calendar,
+  UserCheck,
+  Plus,
   Trash2,
   GraduationCap,
   Phone,
@@ -138,7 +138,7 @@ export default function IssueToStudentModal({
       setSearchError('');
     } else if (matches.length === 0) {
       // Check if exact regNumber or studentCode match existed
-      const exactMatch = registeredStudents.find(s => 
+      const exactMatch = registeredStudents.find(s =>
         (s.regNumber || '').toLowerCase() === q ||
         (s.studentCode || '').toLowerCase() === q
       );
@@ -278,7 +278,7 @@ export default function IssueToStudentModal({
 
       const summaryText = itemsToIssue.map(i => `${i.quantity}x "${i.component.name}"`).join(', ');
       setIssueSuccessMsg(`Successfully issued ${itemsToIssue.length} component(s) (${summaryText}) directly to ${selectedStudent.name} (${selectedStudent.regNumber})! This loan now reflects in the student portal.`);
-      
+
       // Reset form
       setIssueItems([{ id: Math.random().toString(36).substring(2, 9), componentId: '', quantity: 1 }]);
       setAdminNotes('');
@@ -300,7 +300,7 @@ export default function IssueToStudentModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/75 backdrop-blur-xs overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200/90 shadow-2xl overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-200">
-        
+
         {/* HEADER */}
         <div className="p-5 sm:p-6 border-b border-slate-100 flex items-start justify-between bg-slate-50/60">
           <div className="flex items-center gap-3">
@@ -322,7 +322,7 @@ export default function IssueToStudentModal({
             </div>
           </div>
 
-          <button 
+          <button
             type="button"
             onClick={onClose}
             className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-all cursor-pointer"
@@ -539,7 +539,7 @@ export default function IssueToStudentModal({
 
           {/* COMPONENT & LOAN SCHEDULE FORM (Matches Screenshot 2) */}
           <form onSubmit={handleIssueComponent} className="border border-slate-200/90 rounded-2xl p-4 sm:p-5 bg-white shadow-2xs space-y-4">
-            
+
             <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-xs">
@@ -570,8 +570,8 @@ export default function IssueToStudentModal({
               {issueItems.map((item, index) => {
                 const selectedComp = inventory.find(i => i.id === item.componentId);
                 return (
-                  <div 
-                    key={item.id} 
+                  <div
+                    key={item.id}
                     className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 hover:border-slate-300 transition-all"
                   >
                     <div className="flex items-center justify-between">
@@ -612,16 +612,16 @@ export default function IssueToStudentModal({
                           {inventory.filter(isComponentActive).map(comp => {
                             const avail = comp.availableQuantity ?? 0;
                             return (
-                            <option 
-                              key={comp.id} 
-                              value={comp.id}
-                              disabled={comp.availableQuantity == null || avail <= 0}
-                            >
-                              {comp.code ? `[${comp.code}] ` : ''}{comp.name} ({comp.availableQuantity == null ? 'Pending Verification' : `${avail} available`}) - {comp.category}
-                            </option>
+                              <option
+                                key={comp.id}
+                                value={comp.id}
+                                disabled={comp.availableQuantity == null || avail <= 0}
+                              >
+                                {comp.code ? `[${comp.code}] ` : ''}{comp.name} ({comp.availableQuantity == null ? 'Pending Verification' : `${avail} available`}) - {comp.category}
+                              </option>
                             );
                           })}
-                          <option value="__OTHER__">✨ Others (Type manually)</option>
+                          <option value="__OTHER__">Others (Type manually)</option>
                         </select>
 
                         {/* Custom name input when 'Others' is selected */}

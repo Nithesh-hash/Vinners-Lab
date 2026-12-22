@@ -15,6 +15,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/contexts/AuthContext';
 import type { NotificationItem, Transaction } from '@/types';
 import { getDueDateStatus } from '@/lib/projectCodeService';
+import { stripEmojis } from '@/lib/utils';
 
 interface NotificationsModalProps {
   isOpen: boolean;
@@ -263,13 +264,13 @@ export default function NotificationsModal({ isOpen, onClose }: NotificationsMod
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center justify-between">
-                          <p className="font-bold text-xs text-slate-900">{n.title}</p>
+                          <p className="font-bold text-xs text-slate-900">{stripEmojis(n.title)}</p>
                           <span className="text-[10px] text-slate-400">
                             {n.createdAt ? new Date(n.createdAt.seconds * 1000).toLocaleDateString() : 'Today'}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
-                          {n.message}
+                          {stripEmojis(n.message)}
                         </p>
                         {n.projectCode && (
                           <span className="inline-block mt-1 font-mono text-[10px] font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">

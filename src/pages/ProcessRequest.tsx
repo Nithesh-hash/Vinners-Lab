@@ -288,7 +288,7 @@ export default function ProcessRequest() {
           </button>
           <button
             onClick={() => navigate('/admin/scan-request')}
-            className="flex-1 py-3 px-5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+            className="flex-1 py-3 px-5 rounded-2xl bg-slate-900 hover:bg-black text-white font-bold text-xs uppercase tracking-wider shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             <QrCode className="w-4 h-4" />
             <span>Scan Next Request</span>
@@ -388,7 +388,7 @@ export default function ProcessRequest() {
             </p>
             <p className="text-xs font-mono text-slate-500">
               {request.recipientRegNumber || request.requesterRegNumber}
-              {request.requesterMobile ? ` • 📞 ${request.requesterMobile}` : ''}
+              {request.requesterMobile ? ` • ${request.requesterMobile}` : ''}
             </p>
             {request.projectCode && (
               <span className="inline-block mt-1 font-mono text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded-md">

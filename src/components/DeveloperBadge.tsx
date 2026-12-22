@@ -48,7 +48,7 @@ export default function DeveloperBadge() {
         title={isOpen ? "Close Developer Info" : "Developer: Nithesh Kumar T"}
         className={`h-9 px-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center active:scale-95 ${
           isOpen
-            ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-indigo-500/20'
+            ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-slate-900/20'
             : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200 hover:border-slate-300 shadow-2xs'
         }`}
       >
@@ -118,7 +118,7 @@ export default function DeveloperBadge() {
                 </div>
               </div>
               <p className="text-[11px] text-slate-500 font-medium">
-                Lead Developer &amp; Architect • VIT Vellore
+                VIT Vellore
               </p>
             </div>
           </div>

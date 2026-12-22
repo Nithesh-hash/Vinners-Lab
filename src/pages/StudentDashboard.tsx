@@ -1,20 +1,21 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useOutletContext } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
+import type { LayoutOutletContext } from '@/components/Layout';
 import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Transaction, Component, ProjectCode, ProjectFaculty, IssueRequest } from '@/types';
-import { 
-  Search, 
-  AlertCircle, 
-  Package2, 
-  CheckCircle2, 
-  QrCode, 
-  Users, 
-  GraduationCap, 
-  Bell, 
-  AlertTriangle, 
-  Copy, 
+import {
+  Search,
+  AlertCircle,
+  Package2,
+  CheckCircle2,
+  QrCode,
+  Users,
+  GraduationCap,
+  Bell,
+  AlertTriangle,
+  Copy,
   Check,
   Cpu,
   Radio,
@@ -30,7 +31,6 @@ import {
   FileText,
   Maximize2,
   RotateCcw,
-  XCircle,
   Zap
 } from 'lucide-react';
 import ReturnQRModal from '@/components/ReturnQRModal';
@@ -51,7 +51,7 @@ export default function StudentDashboard() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = searchParams.get('tab') || 'overview';
-  
+
   const setActiveTab = (tab: string) => {
     if (tab === 'overview') {
       setSearchParams({});
@@ -59,21 +59,21 @@ export default function StudentDashboard() {
       setSearchParams({ tab });
     }
   };
-  
+
   const { profile, user } = useAuth();
   const [dbTransactions, setDbTransactions] = useState<Transaction[]>([]);
   const [projectCodes, setProjectCodes] = useState<ProjectCode[]>([]);
   const [inventory, setInventory] = useState<Component[]>([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
-  
+
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  const [sortBy, setSortBy] = useState<'code_asc' | 'available_desc' | 'name' | 'low_stock'>('code_asc');
+  const [sortBy, setSortBy] = useState<'default' | 'available_desc' | 'name' | 'low_stock'>('default');
   const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
-  
+
   // Modals
   const [selectedTxForQR, setSelectedTxForQR] = useState<Transaction | null>(null);
   const [selectedReqForQR, setSelectedReqForQR] = useState<IssueRequest | null>(null);
@@ -219,9 +219,9 @@ export default function StudentDashboard() {
       }));
     }
 
-    let unsubPersonalTx = () => {};
-    let unsubTeamTx = () => {};
-    let unsubFacultyTx = () => {};
+    let unsubPersonalTx = () => { };
+    let unsubTeamTx = () => { };
+    let unsubFacultyTx = () => { };
 
     if (isFaculty) {
       if (userReg) {
@@ -282,7 +282,7 @@ export default function StudentDashboard() {
     });
 
     // 4. Fetch Unread Notifications Count
-    let unsubNotifs = () => {};
+    let unsubNotifs = () => { };
     if (userReg) {
       const notifQuery = query(
         collection(db, 'notifications'),
@@ -295,7 +295,7 @@ export default function StudentDashboard() {
     }
 
     // 5. Fetch Issue Requests for current user (student or faculty)
-    let unsubRequests = () => {};
+    let unsubRequests = () => { };
     if (userReg) {
       const reqQuery = query(
         collection(db, 'issue_requests'),
@@ -370,6 +370,33 @@ export default function StudentDashboard() {
   const activeRequest = useMemo(() => {
     return myRequests.find(r => r.status === 'pending' || r.status === 'approved' || r.status === 'partially_issued');
   }, [myRequests]);
+
+  // Sync live counts and blinking alert dots to the Layout sidebar
+  const outletContext = useOutletContext<LayoutOutletContext | undefined>();
+  const activeReqStatus =
+    activeRequest?.status === 'pending' ||
+      activeRequest?.status === 'approved' ||
+      activeRequest?.status === 'partially_issued'
+      ? activeRequest.status
+      : null;
+
+  useEffect(() => {
+    if (!outletContext?.setStudentNavIndicators) return;
+    outletContext.setStudentNavIndicators({
+      issuedCount: activeTransactions.length,
+      hasUrgentAlert: urgentAlerts.length > 0,
+      requestsCount: myRequests.length,
+      activeRequestStatus: activeReqStatus,
+      unreadAlertsCount: unreadNotifCount
+    });
+  }, [
+    outletContext,
+    activeTransactions.length,
+    urgentAlerts.length,
+    myRequests.length,
+    activeReqStatus,
+    unreadNotifCount
+  ]);
 
   const batchItemCount = Object.keys(selectedBatch).length;
   const batchTotalUnits = Object.values(selectedBatch).reduce((acc, curr) => acc + curr.quantity, 0);
@@ -616,7 +643,9 @@ export default function StudentDashboard() {
     });
 
     result.sort((a, b) => {
-      if (sortBy === 'code_asc') return (a.code || a.id).localeCompare(b.code || b.id);
+      if (sortBy === 'default') {
+        return (a.code || a.id).localeCompare(b.code || b.id, undefined, { numeric: true, sensitivity: 'base' });
+      }
       if (sortBy === 'name') return a.name.localeCompare(b.name);
       if (sortBy === 'available_desc') return (b.availableQuantity ?? 0) - (a.availableQuantity ?? 0);
       if (sortBy === 'low_stock') return (a.availableQuantity ?? 0) - (b.availableQuantity ?? 0);
@@ -644,7 +673,7 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500 font-sans">
-      
+
       {/* TOP HEADER */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -674,15 +703,15 @@ export default function StudentDashboard() {
             Welcome back, {profile?.name || (isFaculty ? 'Faculty' : 'Student')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            {isFaculty 
-              ? 'Supervising student team projects, hardware allocations & return statuses.' 
+            {isFaculty
+              ? 'Supervising student team projects, hardware allocations & return statuses.'
               : activeTab === 'issued'
-              ? 'Track your personal and team hardware checkouts & return deadlines.'
-              : activeTab === 'requests'
-              ? 'Track your component issue requests and pickup passes.'
-              : activeTab === 'history' 
-              ? 'Your hardware checkout history.' 
-              : 'Explore available lab components and request hardware issues.'}
+                ? 'Track your personal and team hardware checkouts & return deadlines.'
+                : activeTab === 'requests'
+                  ? 'Track your component issue requests and pickup passes.'
+                  : activeTab === 'history'
+                    ? 'Your hardware checkout history.'
+                    : 'Explore available lab components and request hardware issues.'}
           </p>
         </div>
 
@@ -703,79 +732,6 @@ export default function StudentDashboard() {
         </div>
       </div>
 
-      {/* NAVIGATION TABS */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-200/80">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'overview'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Boxes className="w-4 h-4" />
-          <span>Explore Components</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('issued')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap relative ${
-            activeTab === 'issued'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Package2 className="w-4 h-4" />
-          <span>Issued Components</span>
-          {activeTransactions.length > 0 && (
-            <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
-              activeTab === 'issued' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'
-            }`}>
-              {activeTransactions.length}
-            </span>
-          )}
-          {urgentAlerts.length > 0 && (
-            <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('requests')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap relative ${
-            activeTab === 'requests'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Package className="w-4 h-4" />
-          <span>My Issue Requests</span>
-          {myRequests.length > 0 && (
-            <span className={`text-[10px] font-black px-1.5 py-0.2 rounded-full ${
-              activeTab === 'requests' ? 'bg-indigo-500 text-white' : 'bg-slate-200 text-slate-700'
-            }`}>
-              {myRequests.length}
-            </span>
-          )}
-          {activeRequest && (activeRequest.status === 'approved' || activeRequest.status === 'pending') && (
-            <span className={`w-2 h-2 rounded-full animate-ping ${
-              activeRequest.status === 'approved' ? 'bg-emerald-400' : 'bg-amber-400'
-            }`} />
-          )}
-        </button>
-
-        <button
-          onClick={() => setActiveTab('history')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === 'history'
-              ? 'bg-slate-900 text-white shadow-xs'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-          }`}
-        >
-          <Clock className="w-4 h-4" />
-          <span>Return History</span>
-        </button>
-      </div>
-
       {/* REQUEST SUBMIT SUCCESS BANNER */}
       {requestSubmitSuccess && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-xs font-semibold text-emerald-900 flex items-center justify-between shadow-2xs animate-in slide-in-from-top-2 duration-200">
@@ -783,30 +739,12 @@ export default function StudentDashboard() {
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>{requestSubmitSuccess}</span>
           </div>
-          <button 
-            type="button" 
+          <button
+            type="button"
             onClick={() => setRequestSubmitSuccess(null)}
             className="p-1 text-emerald-700 hover:text-emerald-900 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* COMPACT URGENT RETURN ALERT BAR WHEN NOT ON ISSUED TAB */}
-      {urgentAlerts.length > 0 && activeTab !== 'issued' && (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/80 px-4 py-3 shadow-2xs flex flex-wrap items-center justify-between gap-3 animate-in slide-in-from-top-2 duration-300">
-          <div className="flex items-center gap-2 text-rose-800 font-bold text-xs">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-            <span>Hardware Return Alert: {urgentAlerts.length} item{urgentAlerts.length > 1 ? 's' : ''} nearing due date or overdue</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveTab('issued')}
-            className="text-xs font-bold text-rose-700 hover:text-rose-900 bg-white px-3 py-1.5 rounded-xl border border-rose-200 shadow-2xs flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            <span>View Issued Components</span>
-            <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
@@ -828,53 +766,83 @@ export default function StudentDashboard() {
               </span>
             </div>
 
-            {/* SEARCH & FILTERS BAR (Matching ExploreComponents UI) */}
-            <section className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
-              {/* Search Input Row */}
-              <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-                <div className="relative flex-1">
-                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+            {/* SEARCH & FILTERS BAR */}
+            <section className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-slate-200/90 shadow-2xs">
+              <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
+                {/* Search Input */}
+                <div className="relative flex-1 min-w-[160px]">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                   <input
                     type="text"
-                    placeholder="Search components by name, code, category, or specs (e.g. ESP32, Sensor, Pi, Driver)..."
+                    placeholder="Search components by name, code, category, or specs..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-11 pr-10 py-3 sm:py-3.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-sm sm:text-base rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
+                    className="w-full pl-10 pr-8 py-2.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-xs sm:text-sm rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                       title="Clear search"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-3 h-3" />
                     </button>
                   )}
                 </div>
 
-                {/* Sort Selector */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider hidden md:inline">Sort:</span>
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as 'code_asc' | 'available_desc' | 'name' | 'low_stock')}
-                    className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
-                  >
-                    <option value="code_asc">Component ID (C011 → C063+)</option>
-                    <option value="available_desc">Availability (Highest first)</option>
-                    <option value="name">Name (A to Z)</option>
-                    <option value="low_stock">Low Stock (Needs Attention)</option>
-                  </select>
-                </div>
-              </div>
+                {/* Category, Availability & Sort Selectors in One Line */}
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Category:</span>
+                    <select
+                      aria-label="Filter by category"
+                      value={categoryFilter}
+                      onChange={(e) => setCategoryFilter(e.target.value)}
+                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[160px] truncate"
+                    >
+                      <option value="all">All Categories ({inventory.length})</option>
+                      {categories.map((cat) => {
+                        const count = inventory.filter(c => c.category?.toLowerCase() === cat.toLowerCase()).length;
+                        return (
+                          <option key={cat} value={cat}>
+                            {cat} ({count})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
 
-              {/* Category Filter Pills */}
-              <div className="space-y-2 pt-1 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Categories
-                  </span>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Availability:</span>
+                    <select
+                      aria-label="Filter by availability"
+                      value={availabilityFilter}
+                      onChange={(e) => setAvailabilityFilter(e.target.value as 'all' | 'in_stock' | 'low_stock' | 'out_of_stock')}
+                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[145px]"
+                    >
+                      <option value="all">All Items</option>
+                      <option value="in_stock">In Stock Only ({inventoryStats.inStockCount})</option>
+                      <option value="low_stock">Low Stock (&le; threshold)</option>
+                      <option value="out_of_stock">Out of Stock ({inventoryStats.outOfStockCount})</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Sort:</span>
+                    <select
+                      aria-label="Sort components"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as 'default' | 'available_desc' | 'name' | 'low_stock')}
+                      className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[170px]"
+                    >
+                      <option value="default">Default</option>
+                      <option value="available_desc">Availability (Highest first)</option>
+                      <option value="name">Name (A to Z)</option>
+                      <option value="low_stock">Low Stock (Needs Attention)</option>
+                    </select>
+                  </div>
+
                   {(categoryFilter !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
                     <button
                       type="button"
@@ -883,98 +851,13 @@ export default function StudentDashboard() {
                         setAvailabilityFilter('all');
                         setSearchQuery('');
                       }}
-                      className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1 cursor-pointer"
+                      className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                      title="Reset all filters"
                     >
-                      <RotateCcw className="w-3 h-3" />
-                      Reset all filters
+                      <RotateCcw className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
-
-                <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                  <button
-                    type="button"
-                    onClick={() => setCategoryFilter('all')}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                      categoryFilter === 'all'
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
-                    }`}
-                  >
-                    All Categories ({inventory.length})
-                  </button>
-                  {categories.map((cat) => {
-                    const count = inventory.filter(c => c.category?.toLowerCase() === cat.toLowerCase()).length;
-                    return (
-                      <button
-                        type="button"
-                        key={cat}
-                        onClick={() => setCategoryFilter(cat)}
-                        className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                          categoryFilter.toLowerCase() === cat.toLowerCase()
-                            ? 'bg-slate-900 text-white shadow-xs'
-                            : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
-                        }`}
-                      >
-                        {cat} ({count})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Availability Pills */}
-              <div className="flex items-center gap-2 overflow-x-auto pt-1 border-t border-slate-100 scrollbar-none">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-                  Availability:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setAvailabilityFilter('all')}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    availabilityFilter === 'all'
-                      ? 'bg-slate-800 text-white shadow-2xs'
-                      : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  All Items
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAvailabilityFilter('in_stock')}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    availabilityFilter === 'in_stock'
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100/60 border border-emerald-200/60'
-                  }`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  In Stock Only ({inventoryStats.inStockCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAvailabilityFilter('low_stock')}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    availabilityFilter === 'low_stock'
-                      ? 'bg-amber-600 text-white shadow-2xs'
-                      : 'text-amber-700 bg-amber-50/60 hover:bg-amber-100/60 border border-amber-200/60'
-                  }`}
-                >
-                  <AlertCircle className="w-3.5 h-3.5" />
-                  Low Stock (&le; threshold)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAvailabilityFilter('out_of_stock')}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                    availabilityFilter === 'out_of_stock'
-                      ? 'bg-rose-600 text-white shadow-2xs'
-                      : 'text-rose-700 bg-rose-50/60 hover:bg-rose-100/60 border border-rose-200/60'
-                  }`}
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  Out of Stock ({inventoryStats.outOfStockCount})
-                </button>
               </div>
             </section>
 
@@ -1004,22 +887,17 @@ export default function StudentDashboard() {
               <div className="space-y-5 sm:space-y-6">
                 {filteredInventory.map((item) => {
                   const isSelected = !!selectedBatch[item.id];
-                  const threshold = item.lowStockThreshold ?? 2;
                   const avail = item.availableQuantity ?? 0;
                   const total = item.totalQuantity ?? 0;
-                  const isOutOfStock = avail <= 0;
-                  const isLowStock = !isOutOfStock && avail <= threshold;
-                  const isInStock = avail > threshold;
                   const issuedCount = item.issuedQuantity ?? Math.max(0, total - avail);
 
                   return (
                     <article
                       key={item.id}
-                      className={`bg-white rounded-2xl sm:rounded-3xl border shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.07)] transition-all duration-300 overflow-hidden flex flex-col md:flex-row items-stretch group ${
-                        isSelected
-                          ? 'border-indigo-400 ring-2 ring-indigo-500/15'
-                          : 'border-slate-200/80 hover:border-slate-300/90'
-                      }`}
+                      className={`bg-white rounded-2xl sm:rounded-3xl border shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:shadow-[0_12px_32px_rgba(0,0,0,0.07)] transition-all duration-300 overflow-hidden flex flex-col md:flex-row items-stretch group ${isSelected
+                        ? 'border-indigo-400 ring-2 ring-indigo-500/15'
+                        : 'border-slate-200/80 hover:border-slate-300/90'
+                        }`}
                     >
                       {/* LEFT COLUMN: COMPONENT HARDWARE PHOTO SHOWCASE */}
                       <div
@@ -1065,44 +943,22 @@ export default function StudentDashboard() {
                       {/* RIGHT COLUMN: EDITORIAL SHOWCASE + REQUEST ISSUE CONTROLS */}
                       <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-7 min-w-0">
                         <div>
-                          {/* 1. TOP SUBTITLE WITH DOT BULLETS + LIVE AVAILABILITY BADGE */}
+                          {/* 1. TOP SUBTITLE WITH DOT BULLETS */}
                           <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                             <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400 flex-wrap">
                               <span>•</span>
                               <span className="text-slate-500">VINNER LAB</span>
                               <span>•</span>
                               <span className="text-slate-700">{item.category}</span>
-                              <span>•</span>
-                              <span className="text-slate-500">
-                                {item.storageLocation || `Rack-${(item.category || 'LAB').slice(0, 3).toUpperCase()}`}
-                              </span>
                             </div>
 
-                            <div className="flex items-center gap-1.5">
-                              {isSelected && (
+                            {isSelected && (
+                              <div className="flex items-center gap-1.5">
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs">
                                   In Request (x{selectedBatch[item.id].quantity})
                                 </span>
-                              )}
-                              {isInStock && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                  In Stock
-                                </span>
-                              )}
-                              {isLowStock && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
-                                  <AlertCircle className="w-3 h-3" />
-                                  Low Stock
-                                </span>
-                              )}
-                              {isOutOfStock && (
-                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-                                  <XCircle className="w-3 h-3" />
-                                  Unavailable
-                                </span>
-                              )}
-                            </div>
+                              </div>
+                            )}
                           </div>
 
                           {/* 2. WARM-TINTED BANNER BAND WITH BOLD SERIF TITLE */}
@@ -1132,56 +988,15 @@ export default function StudentDashboard() {
 
                         {/* 4. STOCK METRICS & REQUEST ISSUE ACTION STRIP */}
                         <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
-                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                            {/* Stock Status Details */}
-                            <div>
-                              {isInStock && (
-                                <div>
-                                  <p className="text-sm sm:text-base font-extrabold text-emerald-700 flex items-center gap-1.5">
-                                    <span>In Stock — {item.availableQuantity} units ready for issue</span>
-                                  </p>
-                                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                    {item.quantityBreakdown
-                                      ? `Provisional combined count (${item.quantityBreakdown}). Ready for immediate student checkout.`
-                                      : 'Ready for immediate student checkout and project assignment.'}
-                                  </p>
-                                </div>
-                              )}
-
-                              {isLowStock && (
-                                <div>
-                                  <p className="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
-                                    <span>Only {item.availableQuantity} units left in stock!</span>
-                                  </p>
-                                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                    High demand hardware item. Threshold set at {threshold} units.
-                                  </p>
-                                </div>
-                              )}
-
-                              {isOutOfStock && (
-                                <div>
-                                  <p className="text-sm sm:text-base font-extrabold text-rose-700 flex items-center gap-1.5">
-                                    <span>All {item.totalQuantity} units currently issued</span>
-                                  </p>
-                                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                    Currently on loan to student teams. Auto-updates when returned.
-                                  </p>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Action Buttons: View Specs + Qty + Request Issue Logic */}
-                            <div className="flex items-center gap-2 flex-wrap shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setPreviewComponent(item)}
-                                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
-                              >
-                                View Specs
-                              </button>
-                              {renderBatchActionControls(item)}
-                            </div>
+                          <div className="flex items-center justify-end gap-2 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewComponent(item)}
+                              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                            >
+                              View Specs
+                            </button>
+                            {renderBatchActionControls(item)}
                           </div>
 
                           {/* Stock Metric Pills */}
@@ -1190,7 +1005,6 @@ export default function StudentDashboard() {
                             <span>Issued: <strong className="text-slate-700 font-semibold">{issuedCount}</strong></span>
                             <span>
                               Total Lab Stock: <strong className="text-slate-700 font-semibold">{total}</strong> units
-                              {item.quantityBreakdown ? ` (${item.quantityBreakdown})` : ''}
                             </span>
                           </div>
                         </div>
@@ -1234,8 +1048,8 @@ export default function StudentDashboard() {
                           {isFaculty
                             ? `Issued to student: ${collectorName} (${collectorReg})`
                             : isCollector
-                            ? 'Collected by You'
-                            : `Collected by teammate: ${collectorName} (${collectorReg})`}
+                              ? 'Collected by You'
+                              : `Collected by teammate: ${collectorName} (${collectorReg})`}
                         </p>
                         {t.projectCode && (
                           <p className="font-mono text-[10px] font-bold text-slate-700 mt-1">
@@ -1245,9 +1059,8 @@ export default function StudentDashboard() {
                       </div>
 
                       <div className="text-right shrink-0">
-                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          dueStatus.isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
-                        }`}>
+                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${dueStatus.isOverdue ? 'bg-rose-600 text-white' : 'bg-amber-500 text-white'
+                          }`}>
                           {dueStatus.isOverdue ? 'OVERDUE' : `Due in ${dueStatus.daysRemaining}d`}
                         </span>
                         <p className="text-[10px] text-slate-500 mt-0.5">
@@ -1362,7 +1175,7 @@ export default function StudentDashboard() {
                           </div>
                           <div className="text-right text-[10px] font-mono text-slate-500">
                             <p>{fac.employeeId}</p>
-                            <p>📞 {fac.mobileNumber}</p>
+                            <p>Mobile: {fac.mobileNumber}</p>
                           </div>
                         </div>
                       ))}
@@ -1380,11 +1193,10 @@ export default function StudentDashboard() {
                           return (
                             <div
                               key={sIdx}
-                              className={`p-2 rounded-lg border text-[11px] ${
-                                isCurrentUser
-                                  ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950 font-bold'
-                                  : 'bg-slate-50 border-slate-100 text-slate-700'
-                              }`}
+                              className={`p-2 rounded-lg border text-[11px] ${isCurrentUser
+                                ? 'bg-indigo-50/70 border-indigo-200 text-indigo-950 font-bold'
+                                : 'bg-slate-50 border-slate-100 text-slate-700'
+                                }`}
                             >
                               <p className="leading-tight truncate">
                                 {s.name} {isCurrentUser && '(You)'}
@@ -1524,29 +1336,27 @@ export default function StudentDashboard() {
                                 <p className={`font-semibold ${dueStatus.isOverdue ? 'text-red-600' : 'text-slate-700'}`}>
                                   {dueStatus.formattedDate}
                                 </p>
-                                <span className={`text-[10px] font-bold ${
-                                  dueStatus.isOverdue
-                                    ? 'text-red-600'
-                                    : dueStatus.isNearing
+                                <span className={`text-[10px] font-bold ${dueStatus.isOverdue
+                                  ? 'text-red-600'
+                                  : dueStatus.isNearing
                                     ? 'text-amber-600'
                                     : 'text-slate-400'
-                                }`}>
+                                  }`}>
                                   {dueStatus.isOverdue ? 'Overdue' : `${dueStatus.daysRemaining} days left`}
                                 </span>
                               </td>
                               <td className="px-6 py-4">
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
-                                  dueStatus.isOverdue ? 'bg-red-100 text-red-800 border border-red-200' :
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${dueStatus.isOverdue ? 'bg-red-100 text-red-800 border border-red-200' :
                                   isPartiallyReturned ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' :
-                                  'bg-amber-100 text-amber-800 border border-amber-200'
-                                }`}>
+                                    'bg-amber-100 text-amber-800 border border-amber-200'
+                                  }`}>
                                   {dueStatus.isOverdue ? 'Overdue' : isPartiallyReturned ? 'Partially Returned' : 'Checked Out'}
                                 </span>
                               </td>
                               <td className="px-6 py-4 text-right">
                                 <button
                                   onClick={() => setSelectedTxForQR(tx)}
-                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-black text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
                                 >
                                   <QrCode className="w-3.5 h-3.5" />
                                   Show Return QR
@@ -1584,11 +1394,10 @@ export default function StudentDashboard() {
                                 </span>
                               )}
                             </div>
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                              dueStatus.isOverdue ? 'bg-red-100 text-red-800 border border-red-200' :
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${dueStatus.isOverdue ? 'bg-red-100 text-red-800 border border-red-200' :
                               isPartiallyReturned ? 'bg-indigo-100 text-indigo-800 border border-indigo-200' :
-                              'bg-amber-100 text-amber-800 border border-amber-200'
-                            }`}>
+                                'bg-amber-100 text-amber-800 border border-amber-200'
+                              }`}>
                               {dueStatus.isOverdue ? 'Overdue' : 'Checked Out'}
                             </span>
                           </div>
@@ -1618,7 +1427,7 @@ export default function StudentDashboard() {
 
                           <button
                             onClick={() => setSelectedTxForQR(tx)}
-                            className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
+                            className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors cursor-pointer"
                           >
                             <QrCode className="w-4 h-4" />
                             Show Return QR
@@ -1647,7 +1456,7 @@ export default function StudentDashboard() {
             {batchItemCount > 0 && (
               <button
                 onClick={() => setShowBatchReviewModal(true)}
-                className="py-2 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+                className="py-2 px-4 rounded-xl bg-slate-900 hover:bg-black text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
               >
                 <span>Submit Current Batch ({batchItemCount})</span>
                 <ArrowRight className="w-4 h-4" />
@@ -1686,17 +1495,16 @@ export default function StudentDashboard() {
                           <span className="font-mono text-base font-extrabold text-slate-900 tracking-wider">
                             {req.requestCode}
                           </span>
-                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                            req.status === 'approved'
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : req.status === 'partially_issued'
+                          <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${req.status === 'approved'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : req.status === 'partially_issued'
                               ? 'bg-blue-50 text-blue-700 border-blue-200'
                               : req.status === 'completed'
-                              ? 'bg-slate-100 text-slate-700 border-slate-200'
-                              : req.status === 'rejected'
-                              ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-amber-50 text-amber-700 border-amber-200'
-                          }`}>
+                                ? 'bg-slate-100 text-slate-700 border-slate-200'
+                                : req.status === 'rejected'
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                  : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}>
                             {req.status === 'approved' && 'Ready for Pickup'}
                             {req.status === 'partially_issued' && 'Partially Handed Over'}
                             {req.status === 'completed' && 'Completed'}
@@ -1794,9 +1602,8 @@ export default function StudentDashboard() {
                                 {req.status === 'pending' ? (
                                   <span className="text-slate-400 italic">Pending</span>
                                 ) : (
-                                  <span className={`font-bold ${
-                                    (it.approvedQuantity || 0) < it.requestedQuantity ? 'text-amber-600' : 'text-slate-900'
-                                  }`}>
+                                  <span className={`font-bold ${(it.approvedQuantity || 0) < it.requestedQuantity ? 'text-amber-600' : 'text-slate-900'
+                                    }`}>
                                     {it.approvedQuantity || 0}
                                     {(it.approvedQuantity || 0) < it.requestedQuantity && (
                                       <span className="text-[10px] block text-amber-500 font-normal">Adjusted</span>
@@ -1808,15 +1615,14 @@ export default function StudentDashboard() {
                                 {it.unitsIssuedSoFar || 0}
                               </td>
                               <td className="py-2.5 px-3 text-right">
-                                <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  it.status === 'issued'
-                                    ? 'bg-blue-100 text-blue-700'
-                                    : it.status === 'approved'
+                                <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${it.status === 'issued'
+                                  ? 'bg-blue-100 text-blue-700'
+                                  : it.status === 'approved'
                                     ? 'bg-emerald-100 text-emerald-700'
                                     : it.status === 'declined'
-                                    ? 'bg-rose-100 text-rose-700'
-                                    : 'bg-amber-100 text-amber-700'
-                                }`}>
+                                      ? 'bg-rose-100 text-rose-700'
+                                      : 'bg-amber-100 text-amber-700'
+                                  }`}>
                                   {it.status}
                                 </span>
                               </td>
@@ -1924,7 +1730,7 @@ export default function StudentDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowBatchReviewModal(true)}
-                  className="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm shadow-indigo-600/20 transition-all cursor-pointer"
+                  className="py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-black active:bg-neutral-900 text-white font-semibold text-xs flex items-center gap-1.5 shadow-sm shadow-slate-900/20 transition-all cursor-pointer"
                 >
                   <span>Request Issue</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1933,21 +1739,19 @@ export default function StudentDashboard() {
             </div>
           ) : activeRequest ? (
             /* Active Request Tracker */
-            <div className={`rounded-2xl p-3.5 sm:p-4 shadow-xl border bg-white/95 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-300 ${
-              activeRequest.status === 'approved'
-                ? 'border-emerald-200 ring-1 ring-emerald-500/10'
-                : activeRequest.status === 'partially_issued'
+            <div className={`rounded-2xl p-3.5 sm:p-4 shadow-xl border bg-white/95 backdrop-blur-md flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in slide-in-from-bottom-4 duration-300 ${activeRequest.status === 'approved'
+              ? 'border-emerald-200 ring-1 ring-emerald-500/10'
+              : activeRequest.status === 'partially_issued'
                 ? 'border-blue-200 ring-1 ring-blue-500/10'
                 : 'border-amber-200 ring-1 ring-amber-500/10'
-            }`}>
+              }`}>
               <div className="flex items-center gap-3 min-w-0">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-                  activeRequest.status === 'approved'
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-                    : activeRequest.status === 'partially_issued'
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${activeRequest.status === 'approved'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                  : activeRequest.status === 'partially_issued'
                     ? 'bg-blue-50 border-blue-200 text-blue-600'
                     : 'bg-amber-50 border-amber-200 text-amber-600'
-                }`}>
+                  }`}>
                   {activeRequest.status === 'approved' ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                   ) : activeRequest.status === 'partially_issued' ? (
@@ -1962,26 +1766,25 @@ export default function StudentDashboard() {
                     <span className="font-bold text-xs uppercase tracking-wider text-slate-700 font-mono">
                       {activeRequest.requestCode}
                     </span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                      activeRequest.status === 'approved'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : activeRequest.status === 'partially_issued'
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${activeRequest.status === 'approved'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : activeRequest.status === 'partially_issued'
                         ? 'bg-blue-50 text-blue-700 border-blue-200'
                         : 'bg-amber-50 text-amber-700 border-amber-200'
-                    }`}>
+                      }`}>
                       {activeRequest.status === 'approved'
                         ? 'Ready for Pickup'
                         : activeRequest.status === 'partially_issued'
-                        ? 'Partially Collected'
-                        : 'Preparing Approval (Under Review)'}
+                          ? 'Partially Collected'
+                          : 'Preparing Approval (Under Review)'}
                     </span>
                   </div>
                   <p className="text-xs font-medium text-slate-700 mt-0.5 truncate">
                     {activeRequest.status === 'approved'
                       ? 'Contact lab admin to get the components. Show your Pickup QR at the counter.'
                       : activeRequest.status === 'partially_issued'
-                      ? 'Some components collected. Show your Pickup QR next time to collect leftover items.'
-                      : 'Lab admin is reviewing your requested components. Quantities will be confirmed shortly.'}
+                        ? 'Some components collected. Show your Pickup QR next time to collect leftover items.'
+                        : 'Lab admin is reviewing your requested components. Quantities will be confirmed shortly.'}
                   </p>
                 </div>
               </div>
@@ -2096,11 +1899,10 @@ export default function StudentDashboard() {
                   <button
                     type="button"
                     onClick={() => { setSelectedProjectCode(''); setSelectedRecipientMember(null); }}
-                    className={`p-3 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${
-                      selectedProjectCode === ''
-                        ? 'border-black bg-slate-900 text-white shadow-xs'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left text-xs font-bold transition-all cursor-pointer ${selectedProjectCode === ''
+                      ? 'border-black bg-slate-900 text-white shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     Personal Issue
                     <span className="block text-[10px] font-normal opacity-80 mt-0.5">Under your own account</span>
@@ -2119,11 +1921,10 @@ export default function StudentDashboard() {
                         }
                       }
                     }}
-                    className={`p-3 rounded-xl border text-left text-xs font-bold transition-all disabled:opacity-40 cursor-pointer ${
-                      selectedProjectCode !== ''
-                        ? 'border-indigo-600 bg-indigo-50/80 text-indigo-950 shadow-xs'
-                        : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
-                    }`}
+                    className={`p-3 rounded-xl border text-left text-xs font-bold transition-all disabled:opacity-40 cursor-pointer ${selectedProjectCode !== ''
+                      ? 'border-indigo-600 bg-indigo-50/80 text-indigo-950 shadow-xs'
+                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      }`}
                   >
                     Project Code (FSV / SSV)
                     <span className="block text-[10px] font-normal opacity-80 mt-0.5">
@@ -2177,11 +1978,10 @@ export default function StudentDashboard() {
                             setSelectedRecipientMember({ name: cur.students[0].name, regNumber: cur.students[0].regNumber });
                           }
                         }}
-                        className={`p-2 rounded-lg text-xs font-bold border transition-colors ${
-                          selectedRecipientType === 'student'
-                            ? 'bg-slate-900 text-white border-black'
-                            : 'bg-white text-slate-700 border-slate-200'
-                        }`}
+                        className={`p-2 rounded-lg text-xs font-bold border transition-colors ${selectedRecipientType === 'student'
+                          ? 'bg-slate-900 text-white border-black'
+                          : 'bg-white text-slate-700 border-slate-200'
+                          }`}
                       >
                         Student Team Member
                       </button>
@@ -2194,11 +1994,10 @@ export default function StudentDashboard() {
                             setSelectedRecipientMember({ name: cur.faculty.name, regNumber: cur.faculty.employeeId });
                           }
                         }}
-                        className={`p-2 rounded-lg text-xs font-bold border transition-colors ${
-                          selectedRecipientType === 'faculty'
-                            ? 'bg-indigo-600 text-white border-indigo-700'
-                            : 'bg-white text-slate-700 border-slate-200'
-                        }`}
+                        className={`p-2 rounded-lg text-xs font-bold border transition-colors ${selectedRecipientType === 'faculty'
+                          ? 'bg-slate-900 text-white border-black'
+                          : 'bg-white text-slate-700 border-slate-200'
+                          }`}
                       >
                         Teacher / Faculty Advisor
                       </button>
@@ -2269,7 +2068,7 @@ export default function StudentDashboard() {
 
               {/* Notice */}
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 text-[11px] text-slate-500 leading-relaxed">
-                ℹ️ <strong>Workflow:</strong> Once you submit, Lab Admin reviews and authorizes the items in the Admin Portal. Upon approval, you will receive your Pickup QR code to collect components at the lab counter.
+                <strong>Workflow:</strong> Once you submit, Lab Admin reviews and authorizes the items in the Admin Portal. Upon approval, you will receive your Pickup QR code to collect components at the lab counter.
               </div>
 
               {/* Modal Actions */}

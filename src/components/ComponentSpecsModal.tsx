@@ -14,7 +14,6 @@ import type { Component } from '@/types';
 import {
   hasMissingQuantity,
   MASTER_INVENTORY_BY_ID,
-  VERIFICATION_STATUS_META,
 } from '@/data/masterInventory';
 
 interface ComponentSpecsModalProps {
@@ -65,9 +64,6 @@ export default function ComponentSpecsModal({
   const avail = component.availableQuantity ?? 0;
   const total = component.totalQuantity ?? 0;
   const issued = component.issuedQuantity ?? Math.max(0, total - avail);
-  const statusMeta = component.verificationStatus
-    ? VERIFICATION_STATUS_META[component.verificationStatus]
-    : null;
 
   return (
     <div
@@ -97,7 +93,6 @@ export default function ComponentSpecsModal({
               </div>
               <p className="text-xs text-slate-500 font-medium tracking-wide">
                 Category: {component.category}
-                {component.storageLocation ? ` • ${component.storageLocation}` : ''}
               </p>
             </div>
           </div>
@@ -148,27 +143,6 @@ export default function ComponentSpecsModal({
               )}
             </div>
           </div>
-
-          {/* Verification Alert Banner when applicable */}
-          {(component.verificationNote ||
-            component.quantityBreakdown ||
-            component.active === false ||
-            (statusMeta && component.verificationStatus !== 'verified')) && (
-            <div className="p-3.5 rounded-2xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 space-y-1">
-              <div className="flex items-center gap-2 flex-wrap font-bold">
-                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>{statusMeta?.label || 'Verification Notice'}</span>
-                {component.quantityBreakdown && (
-                  <span className="font-mono text-[11px] bg-white px-2 py-0.5 rounded border border-amber-200">
-                    Recorded sum: {component.quantityBreakdown}
-                  </span>
-                )}
-              </div>
-              {component.verificationNote && (
-                <p className="text-amber-800 leading-relaxed pl-6">{component.verificationNote}</p>
-              )}
-            </div>
-          )}
 
           {/* Overview */}
           <div className="space-y-2">
@@ -281,9 +255,7 @@ export default function ComponentSpecsModal({
                   {missingQty ? 'Pending' : total}
                 </p>
                 <p className="text-[10px] text-slate-400 mt-0.5">
-                  {component.quantityBreakdown
-                    ? `Breakdown: ${component.quantityBreakdown}`
-                    : `Threshold: ${component.lowStockThreshold ?? 2}`}
+                  Threshold: {component.lowStockThreshold ?? 2}
                 </p>
               </div>
             </div>

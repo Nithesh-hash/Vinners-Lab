@@ -996,8 +996,8 @@ export async function checkAndAutoSendDueDateNotifications(): Promise<number> {
       const notifRef = doc(db, 'notifications', notifId);
 
       const title = status.isOverdue
-        ? `⚠️ OVERDUE: Return ${tx.componentName}`
-        : `⏰ Return Due Soon: ${tx.componentName} (${status.daysRemaining} days remaining)`;
+        ? `OVERDUE: Return ${tx.componentName}`
+        : `Return Due Soon: ${tx.componentName} (${status.daysRemaining} days remaining)`;
 
       const message = status.isOverdue
         ? `The loan of ${outstanding}x ${tx.componentName} issued under Project Code ${tx.projectCode || 'N/A'} was due on ${status.formattedDate}. Please return it to Vinner Lab immediately.`

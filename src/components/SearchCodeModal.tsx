@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
-import { 
-  X, 
-  Search, 
-  CheckCircle2, 
-  AlertCircle, 
-  Package, 
-  Calendar, 
-  Users, 
+import {
+  X,
+  Search,
+  CheckCircle2,
+  AlertCircle,
+  Package,
+  Calendar,
+  Users,
   Check,
   Plus,
   Trash2,
@@ -278,7 +278,7 @@ export default function SearchCodeModal({
 
       const summaryText = itemsToIssue.map(i => `${i.quantity}x "${i.component.name}"`).join(', ');
       setIssueSuccessMsg(`Successfully issued ${itemsToIssue.length} component(s) (${summaryText}) together to ${selectedRecipient.name} (${selectedRecipient.regNumber} • ${selectedRecipient.type === 'faculty' ? 'Teacher / Faculty' : 'Student'}) under Code ${activeProjectCode.code}!`);
-      
+
       setIssueItems([{ id: Math.random().toString(36).substring(2, 9), componentId: '', quantity: 1 }]);
       setAdminNotes('');
       // Reset due date back to default 2 months
@@ -300,7 +300,7 @@ export default function SearchCodeModal({
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto font-sans">
       <div className="bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-200">
-        
+
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-3">
@@ -316,8 +316,8 @@ export default function SearchCodeModal({
               </p>
             </div>
           </div>
-          <button 
-            onClick={onClose} 
+          <button
+            onClick={onClose}
             className="w-9 h-9 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -326,7 +326,7 @@ export default function SearchCodeModal({
 
         {/* Content Body */}
         <div className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1">
-          
+
           {/* SEARCH BAR */}
           <div className="space-y-2">
             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -400,7 +400,7 @@ export default function SearchCodeModal({
           {/* ACTIVE PROJECT CODE DETAILS & ISSUANCE FORM */}
           {activeProjectCode && (
             <div className="space-y-6 animate-in fade-in duration-200">
-              
+
               {/* CODE HEADER BANNER */}
               <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -438,7 +438,7 @@ export default function SearchCodeModal({
                     <p className="font-bold">Hardware Loan Dispatched</p>
                     <p className="font-normal mt-0.5">{issueSuccessMsg}</p>
                     <p className="text-[11px] text-emerald-600 mt-1">
-                      ✓ Instant notifications dispatched to faculty ({([activeProjectCode.faculty, activeProjectCode.faculty2].filter(Boolean) as ProjectFaculty[]).map(f => f.name).join(' & ')}) and all {activeProjectCode.students.length} team students.
+                      Instant notifications dispatched to faculty ({([activeProjectCode.faculty, activeProjectCode.faculty2].filter(Boolean) as ProjectFaculty[]).map(f => f.name).join(' & ')}) and all {activeProjectCode.students.length} team students.
                     </p>
                   </div>
                 </div>
@@ -497,19 +497,17 @@ export default function SearchCodeModal({
                             uid: fac.uid,
                             type: 'faculty'
                           })}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${
-                            isSelected
-                              ? 'border-indigo-600 bg-slate-900 text-white shadow-xs'
-                              : 'border-indigo-100 bg-indigo-50/40 hover:bg-indigo-50/80 text-slate-800'
-                          }`}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${isSelected
+                            ? 'border-black bg-slate-900 text-white shadow-xs'
+                            : 'border-indigo-100 bg-indigo-50/40 hover:bg-indigo-50/80 text-slate-800'
+                            }`}
                         >
                           <div className="flex items-start justify-between">
                             <div>
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="font-bold text-xs leading-tight">{fac.name}</p>
-                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                                  isSelected ? 'bg-indigo-500 text-white' : 'bg-indigo-100 text-indigo-700'
-                                }`}>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${isSelected ? 'bg-indigo-500 text-white' : 'bg-indigo-100 text-indigo-700'
+                                  }`}>
                                   Faculty
                                 </span>
                               </div>
@@ -525,7 +523,7 @@ export default function SearchCodeModal({
                           </div>
                           {fac.mobileNumber && (
                             <p className={`text-[10px] font-mono mt-1 ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
-                              📞 {fac.mobileNumber}
+                              Mobile: {fac.mobileNumber}
                             </p>
                           )}
                         </button>
@@ -556,19 +554,17 @@ export default function SearchCodeModal({
                             studentCode: student.studentCode,
                             type: 'student'
                           })}
-                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${
-                            isSelected
-                              ? 'border-black bg-slate-900 text-white shadow-xs'
-                              : 'border-slate-200 bg-slate-50 hover:border-slate-300 text-slate-800'
-                          }`}
+                          className={`p-3 rounded-xl border text-left transition-all cursor-pointer relative ${isSelected
+                            ? 'border-black bg-slate-900 text-white shadow-xs'
+                            : 'border-slate-200 bg-slate-50 hover:border-slate-300 text-slate-800'
+                            }`}
                         >
                           <div className="flex items-start justify-between">
                             <div>
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="font-bold text-xs leading-tight">{student.name}</p>
-                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                                  isSelected ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
-                                }`}>
+                                <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${isSelected ? 'bg-slate-700 text-white' : 'bg-slate-200 text-slate-700'
+                                  }`}>
                                   Student
                                 </span>
                               </div>
@@ -584,7 +580,7 @@ export default function SearchCodeModal({
                           </div>
                           {student.mobileNumber && (
                             <p className={`text-[10px] font-mono mt-1 ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
-                              📞 {student.mobileNumber}
+                              Mobile: {student.mobileNumber}
                             </p>
                           )}
                         </button>
@@ -626,8 +622,8 @@ export default function SearchCodeModal({
                   {issueItems.map((item, index) => {
                     const selectedComp = inventory.find(i => i.id === item.componentId);
                     return (
-                      <div 
-                        key={item.id} 
+                      <div
+                        key={item.id}
                         className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 hover:border-slate-300 transition-all"
                       >
                         <div className="flex items-center justify-between">
@@ -668,16 +664,16 @@ export default function SearchCodeModal({
                               {inventory.filter(isComponentActive).map(comp => {
                                 const avail = comp.availableQuantity ?? 0;
                                 return (
-                                <option 
-                                  key={comp.id} 
-                                  value={comp.id}
-                                  disabled={comp.availableQuantity == null || avail <= 0}
-                                >
-                                  {comp.code ? `[${comp.code}] ` : ''}{comp.name} ({comp.availableQuantity == null ? 'Pending Verification' : `${avail} available`}) - {comp.category}
-                                </option>
+                                  <option
+                                    key={comp.id}
+                                    value={comp.id}
+                                    disabled={comp.availableQuantity == null || avail <= 0}
+                                  >
+                                    {comp.code ? `[${comp.code}] ` : ''}{comp.name} ({comp.availableQuantity == null ? 'Pending Verification' : `${avail} available`}) - {comp.category}
+                                  </option>
                                 );
                               })}
-                              <option value="__OTHER__">✨ Others (Type manually)</option>
+                              <option value="__OTHER__">Others (Type manually)</option>
                             </select>
 
                             {/* Custom name input when 'Others' is selected */}
@@ -829,13 +825,12 @@ export default function SearchCodeModal({
                           </div>
 
                           <div className="text-left sm:text-right">
-                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                              dueStatus.isOverdue
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : dueStatus.isNearing
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${dueStatus.isOverdue
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : dueStatus.isNearing
                                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                            }`}>
+                              }`}>
                               {dueStatus.isOverdue ? 'Overdue' : dueStatus.isNearing ? `Due in ${dueStatus.daysRemaining}d` : 'Active Loan'}
                             </span>
                             <p className="text-[10px] text-slate-400 mt-0.5">

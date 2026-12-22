@@ -135,7 +135,7 @@ export function buildIssueEmailHtml(params: {
     : '<span style="color: #94a3b8; font-style: italic;">Not Registered</span>';
 
   const facultyGuideText = params.facultyName
-    ? `${params.facultyName}${params.facultyMobile ? ` &bull; 📞 ${params.facultyMobile}` : ''}`
+    ? `${params.facultyName}${params.facultyMobile ? ` &bull; ${params.facultyMobile}` : ''}`
     : '<span style="color: #94a3b8; font-style: italic;">None (Direct Student Allocation)</span>';
 
   const refId = params.transactionId 
@@ -191,7 +191,7 @@ export function buildIssueEmailHtml(params: {
 
           <!-- SECTION 1: HARDWARE & LOAN DETAILS -->
           <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 10px;">
-            📦 Hardware Allocation Specifications
+            Hardware Allocation Specifications
           </div>
           
           <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; margin-bottom: 22px;">
@@ -229,7 +229,7 @@ export function buildIssueEmailHtml(params: {
             </tr>
             <tr>
               <td style="padding: 14px 18px; background-color: #fffbeb; font-size: 13px; color: #92400e; font-weight: 700;">
-                ⏰ Expected Due Date
+                Expected Due Date
               </td>
               <td style="padding: 14px 18px; background-color: #fffbeb; font-size: 14px; color: #b45309; font-weight: 800; text-align: right;">
                 ${params.dueDate}
@@ -239,7 +239,7 @@ export function buildIssueEmailHtml(params: {
 
           <!-- SECTION 2: COMPLETE STUDENT DETAILS -->
           <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 10px;">
-            🎓 Authorized Student Custody Profile
+            Authorized Student Custody Profile
           </div>
 
           <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; margin-bottom: 22px;">
@@ -400,18 +400,18 @@ export function buildReturnEmailHtml(params: {
   let conditionColor = '#047857';
   let conditionBg = '#ecfdf5';
   let conditionBorder = '#a7f3d0';
-  let conditionLabel = '✓ Good (Verified & Functional)';
+  let conditionLabel = 'Good (Verified & Functional)';
 
   if (params.condition === 'Damaged') {
     conditionColor = '#b91c1c';
     conditionBg = '#fef2f2';
     conditionBorder = '#fecaca';
-    conditionLabel = '⚠ Damaged / Physical Defect';
+    conditionLabel = 'Damaged / Physical Defect';
   } else if (params.condition === 'Incomplete') {
     conditionColor = '#b45309';
     conditionBg = '#fffbeb';
     conditionBorder = '#fde68a';
-    conditionLabel = '⚠ Incomplete / Missing Accessories';
+    conditionLabel = 'Incomplete / Missing Accessories';
   }
 
   const isOutstanding = params.remainingQuantity !== undefined && params.remainingQuantity > 0;
@@ -468,7 +468,7 @@ export function buildReturnEmailHtml(params: {
 
           <!-- SECTION 1: RETURN AUDIT SUMMARY -->
           <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 10px;">
-            🔍 Physical Inventory Audit & Verification
+            Physical Inventory Audit & Verification
           </div>
           
           <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; margin-bottom: 22px;">
@@ -517,7 +517,7 @@ export function buildReturnEmailHtml(params: {
                   </span>
                 ` : `
                   <span style="color: #15803d; font-weight: 700; background-color: #dcfce7; border: 1px solid #bbf7d0; padding: 2px 8px; border-radius: 6px;">
-                    ✓ Full Return (Loan Completely Cleared)
+                    Full Return (Loan Completely Cleared)
                   </span>
                 `}
               </td>
@@ -526,7 +526,7 @@ export function buildReturnEmailHtml(params: {
 
           <!-- SECTION 2: COMPLETE STUDENT DETAILS -->
           <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 10px;">
-            🎓 Returning Student Profile
+            Returning Student Profile
           </div>
 
           <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; margin-bottom: 22px;">
@@ -698,7 +698,7 @@ export async function notifyAdminOnReturn(params: {
   if (!config.enableOnReturn) return;
 
   const codeStr = params.componentCode ? `[${params.componentCode}] ` : '';
-  const conditionTag = params.condition === 'Good' ? 'Condition: Good' : `⚠️ Condition: ${params.condition}`;
+  const conditionTag = params.condition === 'Good' ? 'Condition: Good' : `Condition: ${params.condition}`;
   const subject = `[Vinner Lab] Hardware Return Verified — ${codeStr}${params.componentName} (${params.returnedQuantity} units, ${conditionTag})`;
 
   const htmlBody = buildReturnEmailHtml({
@@ -741,7 +741,7 @@ export async function sendTestEmail(targetEmail?: string): Promise<{ success: bo
       <div style="padding: 28px 32px;">
         <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;">
           <div style="font-size: 14px; font-weight: 700; color: #065f46; margin-bottom: 4px;">
-            ✓ Google Apps Script Webhook Verified & Active
+            Google Apps Script Webhook Verified & Active
           </div>
           <div style="font-size: 12px; color: #047857; line-height: 1.5;">
             Your automated email system is operational. Whenever components are issued or returned in Vinner Lab, executive summaries with complete student credentials and inventory audit codes will be delivered directly to this inbox.

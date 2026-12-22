@@ -111,7 +111,7 @@ export default function ReturnQRModal({ transaction, onClose }: ReturnQRModalPro
             </p>
             <button
               onClick={() => setIsFullscreen(false)}
-              className="mt-2.5 w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs transition-colors hover:bg-slate-800 cursor-pointer"
+              className="mt-2.5 w-full py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs transition-colors hover:bg-black cursor-pointer"
             >
               Close Fullscreen
             </button>
@@ -234,7 +234,7 @@ export default function ReturnQRModal({ transaction, onClose }: ReturnQRModalPro
           <div className="p-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
             <button
               onClick={onClose}
-              className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors shadow-xs"
+              className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-black text-white font-semibold text-xs transition-colors shadow-xs"
             >
               Done
             </button>

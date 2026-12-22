@@ -7,6 +7,11 @@ export default {
   theme: {
     extend: {
       colors: {
+        primary: {
+          DEFAULT: '#1F0460',
+          hover: '#170349',
+          active: '#12023A',
+        },
         brand: {
           50: '#f4f6fc',
           100: '#e6ebf8',

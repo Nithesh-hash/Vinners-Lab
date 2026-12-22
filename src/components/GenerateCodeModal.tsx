@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Plus, 
-  CheckCircle2, 
+import {
+  X,
+  Plus,
+  CheckCircle2,
   AlertTriangle,
-  Copy, 
-  Check, 
-  Users, 
+  Copy,
+  Check,
+  Users,
   User,
-  GraduationCap, 
+  GraduationCap,
   RefreshCw
 } from 'lucide-react';
 import { getNextProjectCode, verifyUserInPortal, createProjectCodeRecord } from '@/lib/projectCodeService';
@@ -47,7 +47,7 @@ interface StudentFormItem {
 
 export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: GenerateCodeModalProps) {
   const { profile } = useAuth();
-  
+
   // Category Step state: 'select_type' (asks SSV or FSV) -> 'fill_form'
   const [step, setStep] = useState<'select_type' | 'fill_form'>('select_type');
   const [codeType, setCodeType] = useState<'SSV' | 'FSV'>('SSV');
@@ -196,14 +196,14 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
         updateStudent(studentIndex, {
           verifying: false,
           isVerified: false,
-          error: `⚠️ Warning: Student with Reg. No. "${regNo.toUpperCase()}" is not registered in the portal. Please register the student first.`
+          error: `Warning: Student with Reg. No. "${regNo.toUpperCase()}" is not registered in the portal. Please register the student first.`
         });
       }
     } catch {
       updateStudent(studentIndex, {
         verifying: false,
         isVerified: false,
-        error: '⚠️ Warning: Verification check failed. Please check network connection and try again.'
+        error: 'Warning: Verification check failed. Please check network connection and try again.'
       });
     }
   };
@@ -330,7 +330,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
             error: undefined
           });
         } else {
-          const warnMsg = `⚠️ Warning: Student with Reg. No. "${s.regNumber.trim().toUpperCase()}" is not registered in the portal. Please register the student first.`;
+          const warnMsg = `Warning: Student with Reg. No. "${s.regNumber.trim().toUpperCase()}" is not registered in the portal. Please register the student first.`;
           updateStudent(i, { error: warnMsg });
           setFormError(warnMsg);
           return;
@@ -452,7 +452,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto font-sans">
       <div className={`bg-white rounded-3xl shadow-2xl w-full ${step === 'select_type' ? 'max-w-sm' : 'max-w-2xl'} max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200/90 animate-in zoom-in-95 duration-200`}>
-        
+
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -465,8 +465,8 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
               </h3>
             </div>
           </div>
-          <button 
-            onClick={handleClose} 
+          <button
+            onClick={handleClose}
             className="w-8 h-8 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-all cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -482,9 +482,9 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
               <button
                 type="button"
                 onClick={() => handleSelectType('SSV')}
-                className="group relative w-36 py-1.5 pl-1.5 pr-4 rounded-full bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white shadow-md hover:shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-3.5 select-none"
+                className="group relative w-36 py-1.5 pl-1.5 pr-4 rounded-full bg-slate-900 hover:bg-black active:bg-neutral-900 text-white shadow-md hover:shadow-lg transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer flex items-center gap-3.5 select-none"
               >
-                <div className="w-8 h-8 rounded-full bg-white text-blue-600 flex items-center justify-center shrink-0 shadow-xs">
+                <div className="w-8 h-8 rounded-full bg-white text-slate-900 flex items-center justify-center shrink-0 shadow-xs">
                   <User className="w-4.5 h-4.5 stroke-[2.3]" />
                 </div>
                 <span className="font-bold tracking-widest text-base font-mono">SSV</span>
@@ -548,7 +548,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
                           <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700">Guide #{idx + 1}</span>
                           <p className="font-bold text-slate-900">{f.name}</p>
                         </div>
-                        <p className="text-slate-500 font-mono text-[10px] mt-0.5">ID: {f.employeeId} • 📞 {f.mobileNumber}</p>
+                        <p className="text-slate-500 font-mono text-[10px] mt-0.5">ID: {f.employeeId} • Mobile: {f.mobileNumber}</p>
                       </div>
                       <span className="bg-emerald-50 text-emerald-700 text-[10px] font-bold px-2 py-0.5 rounded-full border border-emerald-200">
                         Verified
@@ -589,7 +589,7 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
         ) : (
           /* FORM BODY (STEP 2) */
           <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6 overflow-y-auto flex-1">
-            
+
             {/* Top Bar with Back Link */}
             <div className="flex items-center justify-between">
               <button
@@ -611,8 +611,8 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
                   {loadingCode ? 'Generating sequence...' : generatedCode}
                 </div>
               </div>
-              <button 
-                type="button" 
+              <button
+                type="button"
                 onClick={() => loadNewCode(codeType)}
                 disabled={loadingCode}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-slate-200 transition-colors w-fit cursor-pointer"
@@ -649,11 +649,10 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
                   return (
                     <div
                       key={f.id}
-                      className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                        isCompulsory
-                          ? 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
-                          : 'border-slate-200/70 bg-white hover:border-slate-300'
-                      }`}
+                      className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${isCompulsory
+                        ? 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
+                        : 'border-slate-200/70 bg-white hover:border-slate-300'
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -774,13 +773,12 @@ export default function GenerateCodeModal({ isOpen, onClose, onCodeCreated }: Ge
                 {students.map((student, index) => {
                   const isCompulsory = index === 0; // Student #1 compulsory, #2 & #3 optional
                   return (
-                    <div 
-                      key={student.id} 
-                      className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${
-                        isCompulsory 
-                          ? 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300' 
-                          : 'border-slate-200/70 bg-white hover:border-slate-300'
-                      }`}
+                    <div
+                      key={student.id}
+                      className={`p-3.5 rounded-xl border transition-all space-y-2.5 ${isCompulsory
+                        ? 'border-slate-200/90 bg-slate-50/60 hover:border-slate-300'
+                        : 'border-slate-200/70 bg-white hover:border-slate-300'
+                        }`}
                     >
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">

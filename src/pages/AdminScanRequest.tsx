@@ -35,7 +35,7 @@ export default function AdminScanRequest() {
       if (scannerRef.current) {
         try {
           if (scannerRef.current.isScanning) {
-            scannerRef.current.stop().catch(() => {});
+            scannerRef.current.stop().catch(() => { });
           }
         } catch {
           // Ignore cleanup errors on unmount
@@ -99,7 +99,7 @@ export default function AdminScanRequest() {
     } catch (err: any) {
       console.error('Camera initialization failed:', err);
       setIsScanning(false);
-      
+
       const errString = String(err).toLowerCase();
       if (errString.includes('notallowederror') || errString.includes('permission denied')) {
         setScannerError('Camera access was blocked by browser. Please grant camera permission in your site settings or use manual lookup.');
@@ -216,13 +216,12 @@ export default function AdminScanRequest() {
       {/* Status Messages */}
       {statusMessage && (
         <div
-          className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-start gap-3 animate-in slide-in-from-top-2 duration-200 ${
-            statusMessage.type === 'error'
-              ? 'bg-rose-50 border-rose-200 text-rose-800'
-              : statusMessage.type === 'warning'
+          className={`p-4 rounded-2xl border text-xs sm:text-sm flex items-start gap-3 animate-in slide-in-from-top-2 duration-200 ${statusMessage.type === 'error'
+            ? 'bg-rose-50 border-rose-200 text-rose-800'
+            : statusMessage.type === 'warning'
               ? 'bg-amber-50 border-amber-200 text-amber-800'
               : 'bg-emerald-50 border-emerald-200 text-emerald-800'
-          }`}
+            }`}
         >
           {statusMessage.type === 'error' ? (
             <ShieldAlert className="w-5 h-5 shrink-0 text-rose-600 mt-0.5" />
@@ -251,7 +250,7 @@ export default function AdminScanRequest() {
       {/* Main Scanner Card */}
       <div className="bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden p-6 sm:p-8">
         <div className="max-w-md mx-auto space-y-6 text-center">
-          
+
           {/* Camera Viewport Area */}
           <div className="relative rounded-3xl overflow-hidden bg-slate-950 aspect-square flex flex-col items-center justify-center border-4 border-slate-900 shadow-inner">
             <div id="qr-request-reader-viewport" className="w-full h-full" />
@@ -271,7 +270,7 @@ export default function AdminScanRequest() {
                   type="button"
                   onClick={startScanner}
                   disabled={isProcessing}
-                  className="px-6 py-3 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-indigo-600/30 transition-all cursor-pointer flex items-center gap-2 active:scale-95"
+                  className="px-6 py-3 rounded-full bg-slate-900 hover:bg-black text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-slate-900/25 transition-all cursor-pointer flex items-center gap-2 active:scale-95"
                 >
                   <Camera className="w-4 h-4" />
                   <span>Start Camera Scanner</span>
@@ -284,7 +283,7 @@ export default function AdminScanRequest() {
                 <button
                   type="button"
                   onClick={stopScanner}
-                  className="px-4 py-2 rounded-full bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold backdrop-blur-md border border-white/20 transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-slate-900/85 hover:bg-slate-900 text-white text-xs font-semibold backdrop-blur-md border border-white/20 transition-all flex items-center gap-1.5 shadow-md cursor-pointer"
                 >
                   <CameraOff className="w-3.5 h-3.5" />
                   <span>Stop Camera</span>

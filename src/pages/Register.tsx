@@ -312,7 +312,7 @@ export default function Register() {
           <button
             type="button"
             onClick={() => navigate('/dashboard')}
-            className="w-full bg-slate-900 hover:bg-black text-white font-bold py-3.5 rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm"
+            className="w-full bg-[#1F0460] hover:bg-[#170349] text-white font-bold py-3.5 rounded-xl transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer text-xs sm:text-sm"
           >
             <span>Proceed to {accountType === 'faculty' ? 'Portal' : 'Student'} Dashboard</span>
             <ArrowRight className="w-4 h-4" />
@@ -331,7 +331,7 @@ export default function Register() {
         <DeveloperBadge />
       </div>
       <div className="w-full max-w-[460px] bg-white rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] p-6 sm:p-8 md:p-9 border border-slate-200/90">
-        
+
         {/* Role Toggle: Student vs Faculty Guide */}
         <div className="flex p-1 bg-slate-100 rounded-xl mb-5">
           <button
@@ -384,7 +384,7 @@ export default function Register() {
                 className={cn(
                   'py-2 px-3 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5',
                   registrationType === track
-                    ? 'bg-slate-900 text-white shadow-xs'
+                    ? 'bg-[#1F0460] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
                 )}
               >
@@ -455,7 +455,7 @@ export default function Register() {
                     type="button"
                     onClick={handleVerifyMember}
                     disabled={verifyingMember || !formData.regNumber.trim()}
-                    className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-black disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
+                    className="px-4 py-2.5 rounded-xl bg-[#1F0460] hover:bg-[#170349] disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
                   >
                     {verifyingMember ? (
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -622,7 +622,7 @@ export default function Register() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl transition-all mt-2 flex justify-center items-center shadow-xs cursor-pointer text-xs sm:text-sm"
+                className="w-full bg-[#1F0460] hover:bg-[#170349] text-white font-bold py-3 rounded-xl transition-all mt-2 flex justify-center items-center shadow-xs cursor-pointer text-xs sm:text-sm"
               >
                 {loading ? (
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>

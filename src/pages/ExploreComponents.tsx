@@ -16,9 +16,7 @@ import {
   Radio, 
   Layers, 
   Package, 
-  CheckCircle2, 
   AlertCircle, 
-  XCircle, 
   ExternalLink, 
   RotateCcw,
   X,
@@ -48,7 +46,7 @@ export default function ExploreComponents() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [availabilityFilter, setAvailabilityFilter] = useState<'all' | 'in_stock' | 'low_stock' | 'out_of_stock'>('all');
-  const [sortBy, setSortBy] = useState<'code_asc' | 'name' | 'available_desc' | 'low_stock'>('code_asc');
+  const [sortBy, setSortBy] = useState<'default' | 'name' | 'available_desc' | 'low_stock'>('default');
 
   // Selected component modal for high-res preview
   const [previewComponent, setPreviewComponent] = useState<Component | null>(null);
@@ -283,8 +281,8 @@ export default function ExploreComponents() {
 
     // Sorting
     result.sort((a, b) => {
-      if (sortBy === 'code_asc') {
-        return (a.code || a.id).localeCompare(b.code || b.id);
+      if (sortBy === 'default') {
+        return (a.code || a.id).localeCompare(b.code || b.id, undefined, { numeric: true, sensitivity: 'base' });
       }
       if (sortBy === 'name') {
         return a.name.localeCompare(b.name);
@@ -476,144 +474,96 @@ export default function ExploreComponents() {
         </section>
 
         {/* SEARCH & FILTERS BAR */}
-        <section className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-4">
-          {/* Search Input Row */}
-          <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-            <div className="relative flex-1">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+        <section className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-slate-200/90 shadow-2xs">
+          <div className="flex flex-col xl:flex-row xl:items-center gap-2.5">
+            {/* Search Input */}
+            <div className="relative flex-1 min-w-[160px]">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search components by name, category, or specs (e.g. ESP32, Sensor, Pi, Driver)..."
+                placeholder="Search components by name, category, or specs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-11 pr-10 py-3 sm:py-3.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-sm sm:text-base rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
+                className="w-full pl-10 pr-8 py-2.5 bg-slate-50 hover:bg-slate-100/60 focus:bg-white text-slate-900 text-xs sm:text-sm rounded-2xl border border-slate-200/90 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 transition-all placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 flex items-center justify-center transition-colors cursor-pointer"
                   title="Clear search"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
             </div>
 
-            {/* Sort Selector */}
-            <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider hidden md:inline">Sort:</span>
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as any)}
-                className="py-3 px-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs sm:text-sm font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer"
-              >
-                <option value="code_asc">Component ID (C011 → C063+)</option>
-                <option value="available_desc">Availability (Highest first)</option>
-                <option value="name">Name (A to Z)</option>
-                <option value="low_stock">Low Stock (Needs Attention)</option>
-              </select>
-            </div>
-          </div>
+            {/* Category, Availability & Sort Selectors in One Line */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Category:</span>
+                <select
+                  aria-label="Filter by category"
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[175px] truncate"
+                >
+                  <option value="all">All Categories ({components.length})</option>
+                  {categories.map((cat) => {
+                    const count = components.filter(c => c.category?.toLowerCase() === cat.toLowerCase()).length;
+                    return (
+                      <option key={cat} value={cat}>
+                        {cat} ({count})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
 
-          {/* Category Filter Pills */}
-          <div className="space-y-2 pt-1 border-t border-slate-100">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                Categories
-              </span>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Availability:</span>
+                <select
+                  aria-label="Filter by availability"
+                  value={availabilityFilter}
+                  onChange={(e) => setAvailabilityFilter(e.target.value as any)}
+                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[155px]"
+                >
+                  <option value="all">All Items</option>
+                  <option value="in_stock">In Stock Only ({stats.inStockCount})</option>
+                  <option value="low_stock">Low Stock (&le; threshold)</option>
+                  <option value="out_of_stock">Out of Stock ({stats.outOfStockCount})</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 hidden md:inline">Sort:</span>
+                <select
+                  aria-label="Sort components"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as any)}
+                  className="py-2.5 px-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/20 cursor-pointer max-w-[175px]"
+                >
+                  <option value="default">Default</option>
+                  <option value="available_desc">Availability (Highest first)</option>
+                  <option value="name">Name (A to Z)</option>
+                  <option value="low_stock">Low Stock (Needs Attention)</option>
+                </select>
+              </div>
+
               {(selectedCategory !== 'all' || availabilityFilter !== 'all' || searchQuery) && (
                 <button
+                  type="button"
                   onClick={() => {
                     setSelectedCategory('all');
                     setAvailabilityFilter('all');
                     setSearchQuery('');
                   }}
-                  className="text-[11px] font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1 cursor-pointer"
+                  className="py-2.5 px-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0 transition-colors"
+                  title="Reset all filters"
                 >
-                  <RotateCcw className="w-3 h-3" />
-                  Reset all filters
+                  <RotateCcw className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-              <button
-                onClick={() => setSelectedCategory('all')}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  selectedCategory === 'all'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
-                }`}
-              >
-                All Categories ({components.length})
-              </button>
-              {categories.map((cat) => {
-                const count = components.filter(c => c.category?.toLowerCase() === cat.toLowerCase()).length;
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                      selectedCategory.toLowerCase() === cat.toLowerCase()
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'bg-slate-100 hover:bg-slate-200/70 text-slate-600'
-                    }`}
-                  >
-                    {cat} ({count})
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Availability Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pt-1 border-t border-slate-100 scrollbar-none">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-              Availability:
-            </span>
-            <button
-              onClick={() => setAvailabilityFilter('all')}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                availabilityFilter === 'all'
-                  ? 'bg-slate-800 text-white shadow-2xs'
-                  : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              All Items
-            </button>
-            <button
-              onClick={() => setAvailabilityFilter('in_stock')}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                availabilityFilter === 'in_stock'
-                  ? 'bg-emerald-600 text-white shadow-2xs'
-                  : 'text-emerald-700 bg-emerald-50/60 hover:bg-emerald-100/60 border border-emerald-200/60'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              In Stock Only ({stats.inStockCount})
-            </button>
-            <button
-              onClick={() => setAvailabilityFilter('low_stock')}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                availabilityFilter === 'low_stock'
-                  ? 'bg-amber-600 text-white shadow-2xs'
-                  : 'text-amber-700 bg-amber-50/60 hover:bg-amber-100/60 border border-amber-200/60'
-              }`}
-            >
-              <AlertCircle className="w-3.5 h-3.5" />
-              Low Stock (&le; threshold)
-            </button>
-            <button
-              onClick={() => setAvailabilityFilter('out_of_stock')}
-              className={`px-3 py-1 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                availabilityFilter === 'out_of_stock'
-                  ? 'bg-rose-600 text-white shadow-2xs'
-                  : 'text-rose-700 bg-rose-50/60 hover:bg-rose-100/60 border border-rose-200/60'
-              }`}
-            >
-              <XCircle className="w-3.5 h-3.5" />
-              Out of Stock ({stats.outOfStockCount})
-            </button>
           </div>
         </section>
 
@@ -674,8 +624,6 @@ export default function ExploreComponents() {
                 const total = component.totalQuantity ?? 0;
                 const issued = component.issuedQuantity ?? Math.max(0, total - avail);
                 const isOutOfStock = avail <= 0;
-                const isLowStock = !isOutOfStock && avail <= component.lowStockThreshold;
-                const isInStock = avail > component.lowStockThreshold;
 
                 return (
                   <article
@@ -726,41 +674,13 @@ export default function ExploreComponents() {
                     {/* RIGHT COLUMN: EDITORIAL SHOWCASE (EXACT VISUAL HIERARCHY AS REFERENCE IMAGE) */}
                     <div className="flex-1 flex flex-col justify-between p-4 sm:p-6 lg:p-7 min-w-0">
                       <div>
-                        {/* 1. TOP SUBTITLE WITH DOT BULLETS (LIKE • STARTER • VEG IN REFERENCE IMAGE) */}
+                        {/* 1. TOP SUBTITLE WITH DOT BULLETS */}
                         <div className="flex items-center justify-between gap-2 flex-wrap mb-1.5">
                           <div className="flex items-center gap-2 text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.22em] text-slate-400">
                             <span>•</span>
                             <span className="text-slate-500">VINNER LAB</span>
                             <span>•</span>
                             <span className="text-slate-700">{component.category}</span>
-                            {component.storageLocation && (
-                              <>
-                                <span>•</span>
-                                <span className="text-slate-500">{component.storageLocation}</span>
-                              </>
-                            )}
-                          </div>
-
-                          {/* Live Availability Tag */}
-                          <div>
-                            {isInStock && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                                In Stock
-                              </span>
-                            )}
-                            {isLowStock && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200 shadow-2xs">
-                                <AlertCircle className="w-3 h-3" />
-                                Low Stock
-                              </span>
-                            )}
-                            {isOutOfStock && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200 shadow-2xs">
-                                <XCircle className="w-3 h-3" />
-                                Unavailable
-                              </span>
-                            )}
                           </div>
                         </div>
 
@@ -791,63 +711,24 @@ export default function ExploreComponents() {
 
                       {/* 4. STOCK METRICS & ACTION STRIP */}
                       <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          {/* Stock Status Details */}
-                          <div>
-                            {isInStock && (
-                              <div>
-                                <p className="text-sm sm:text-base font-extrabold text-emerald-700 flex items-center gap-1.5">
-                                  <span>In Stock — {component.availableQuantity} units ready for issue</span>
-                                </p>
-                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                  Ready for immediate student checkout and project assignment.
-                                </p>
-                              </div>
-                            )}
-
-                            {isLowStock && (
-                              <div>
-                                <p className="text-sm sm:text-base font-extrabold text-amber-700 flex items-center gap-1.5">
-                                  <span>Only {component.availableQuantity} units left in stock!</span>
-                                </p>
-                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                  High demand hardware item. Threshold set at {component.lowStockThreshold} units.
-                                </p>
-                              </div>
-                            )}
-
-                            {isOutOfStock && (
-                              <div>
-                                <p className="text-sm sm:text-base font-extrabold text-rose-700 flex items-center gap-1.5">
-                                  <span>All {component.totalQuantity} units currently issued</span>
-                                </p>
-                                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                                  Currently on loan to student teams. Auto-updates when returned.
-                                </p>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Action Buttons */}
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button
-                              onClick={() => setPreviewComponent(component)}
-                              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
-                            >
-                              View Specs
-                            </button>
-                            <Link
-                              to="/login?type=student"
-                              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${
-                                isOutOfStock
-                                  ? 'bg-slate-200 text-slate-500 pointer-events-none'
-                                  : 'bg-slate-900 hover:bg-black text-white'
-                              }`}
-                            >
-                              <span>Sign in to Borrow</span>
-                              <ExternalLink className="w-3.5 h-3.5" />
-                            </Link>
-                          </div>
+                        <div className="flex items-center justify-end gap-2 flex-wrap">
+                          <button
+                            onClick={() => setPreviewComponent(component)}
+                            className="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors cursor-pointer shadow-2xs"
+                          >
+                            View Specs
+                          </button>
+                          <Link
+                            to="/login?type=student"
+                            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer ${
+                              isOutOfStock
+                                ? 'bg-slate-200 text-slate-500 pointer-events-none'
+                                : 'bg-slate-900 hover:bg-black text-white'
+                            }`}
+                          >
+                            <span>Sign in to Borrow</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </Link>
                         </div>
 
                         {/* Stock Metric Pills */}
