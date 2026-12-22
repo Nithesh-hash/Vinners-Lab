@@ -1,13 +1,37 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
+
+interface PopoverPosition {
+  top: number;
+  left: number;
+  width: number;
+  arrowLeft: number;
+}
 
 export default function DeveloperBadge() {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverPos, setPopoverPos] = useState<PopoverPosition | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
-  // Close when clicking outside
+  const computePosition = useCallback((): PopoverPosition | null => {
+    if (!buttonRef.current || typeof window === 'undefined') return null;
+    const rect = buttonRef.current.getBoundingClientRect();
+    const width = Math.min(256, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(rect.right - width, window.innerWidth - width - 12));
+    const top = rect.bottom + 8;
+    const arrowLeft = Math.max(16, Math.min(rect.left + rect.width / 2 - left - 6, width - 28));
+    return { top, left, width, arrowLeft };
+  }, []);
+
+  // Close when clicking outside trigger or portaled popover
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const inTrigger = dropdownRef.current?.contains(target);
+      const inPopover = popoverRef.current?.contains(target);
+      if (!inTrigger && !inPopover) {
         setIsOpen(false);
       }
     }
@@ -18,6 +42,21 @@ export default function DeveloperBadge() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, [isOpen]);
+
+  // Keep viewport-clamped position synced on resize / scroll
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleReposition = () => {
+      const nextPos = computePosition();
+      if (nextPos) setPopoverPos(nextPos);
+    };
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, true);
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, true);
+    };
+  }, [isOpen, computePosition]);
 
   // Close on Escape key
   useEffect(() => {
@@ -35,13 +74,21 @@ export default function DeveloperBadge() {
   }, [isOpen]);
 
   const toggle = () => {
-    setIsOpen(prev => !prev);
+    setIsOpen(prev => {
+      const next = !prev;
+      if (next) {
+        const nextPos = computePosition();
+        if (nextPos) setPopoverPos(nextPos);
+      }
+      return next;
+    });
   };
 
   return (
     <div className="relative inline-block text-left" ref={dropdownRef}>
       {/* Developer Trigger Button with spacious </> icon */}
       <button
+        ref={buttonRef}
         type="button"
         onClick={toggle}
         aria-label="Developer Information"
@@ -78,11 +125,24 @@ export default function DeveloperBadge() {
         </span>
       </button>
 
-      {/* Popover Detail Card - Clean, compact, zero-overflow */}
-      {isOpen && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-1.5rem)] bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3.5 animate-in fade-in zoom-in-95 duration-150 font-sans text-left">
-          {/* Subtle Pointer Arrow */}
-          <div className="absolute -top-1.5 right-3.5 w-3 h-3 bg-white border-t border-l border-slate-200 rotate-45"></div>
+      {/* Popover Detail Card - Portaled & viewport-clamped so it never clips off-screen */}
+      {isOpen && popoverPos && typeof document !== 'undefined' && createPortal(
+        <div
+          ref={popoverRef}
+          style={{
+            position: 'fixed',
+            top: `${popoverPos.top}px`,
+            left: `${popoverPos.left}px`,
+            width: `${popoverPos.width}px`,
+            zIndex: 9999,
+          }}
+          className="bg-white rounded-2xl shadow-xl border border-slate-200/90 p-3.5 animate-in fade-in zoom-in-95 duration-150 font-sans text-left"
+        >
+          {/* Dynamic Pointer Arrow */}
+          <div
+            style={{ left: `${popoverPos.arrowLeft}px` }}
+            className="absolute -top-1.5 w-3 h-3 bg-white border-t border-l border-slate-200 rotate-45"
+          ></div>
 
           <div className="relative space-y-2">
             {/* Top Badge: System Developer / Vinner Lab without gemini icon */}
@@ -122,7 +182,8 @@ export default function DeveloperBadge() {
               </p>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
